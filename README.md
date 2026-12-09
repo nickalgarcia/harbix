@@ -1,16 +1,47 @@
-# React + Vite
+# Phaseline
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Nick Garcia's private freelance project tracker. Clients send updates through a
+simple webform (no login). An optional AI step turns plain language into tasks.
+Only Nick can sign in to the dashboard. The only email sent is a confirmation to
+the client that their submission was received, or that something went wrong.
 
-Currently, two official plugins are available:
+Phaseline started life as Harbix, a church help-desk app. The conversion is
+happening in stages; see the plan linked from the project thread.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Stack
 
-## React Compiler
+React 19 + Vite, hosted on Vercel, with serverless functions in `api/`.
+Firebase Firestore, Auth (Google sign-in) and Storage. Resend for email.
+Anthropic API for the AI step.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Environment variables
 
-## Expanding the ESLint configuration
+Client (Vite):
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+| Variable | Purpose |
+| --- | --- |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_ID`, `VITE_FIREBASE_APP_ID` | Firebase web config |
+| `VITE_OWNER_EMAIL` | The one Google account allowed to sign in |
+
+Server (Vercel):
+
+| Variable | Purpose |
+| --- | --- |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Firebase Admin service account |
+| `OWNER_EMAIL` | Same as `VITE_OWNER_EMAIL`, checked by owner-only endpoints |
+| `ANTHROPIC_API_KEY` | AI step |
+| `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO` | Client confirmation emails |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limiting on public endpoints (optional) |
+
+## Security rules
+
+`firestore.rules` and `storage.rules` allow only the owner to read or change
+data. Replace `OWNER_EMAIL_HERE` in both files with the owner's Google email
+before deploying them with `firebase deploy --only firestore:rules,storage`.
+
+## Develop
+
+```sh
+npm install
+npm run dev
+```

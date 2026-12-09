@@ -3,18 +3,17 @@ import {
   signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged
 } from "firebase/auth";
 import {
-  collection, addDoc, updateDoc, deleteDoc, doc, getDoc,
-  onSnapshot, query, where, orderBy, serverTimestamp, getDocs
+  collection, addDoc, updateDoc, deleteDoc, doc,
+  onSnapshot, query, where, orderBy, serverTimestamp
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import {
   MapPin, Camera, MessageCircle, CalendarClock, Mail, Clock,
-  User, Package, LayoutGrid, List, Inbox, Sparkles,
+  User, LayoutGrid, List, Inbox, Sparkles,
   ChevronLeft, Check, Eye, Trash2
 } from "lucide-react";
 import { auth, db, storage, googleProvider } from "./firebase";
-import { B, BTN, INP, HarbixLogo, Chip, Avatar } from "./theme";
-import HarbixInventory from "./HarbixInventory";
+import { B, BTN, INP, PhaselineLogo, Chip, Avatar } from "./theme";
 
 // ── Brand palette, buttons, inputs, logo, chips, avatars now live in src/theme.js ──
 
@@ -27,7 +26,7 @@ const STATUS = {
 
 const STEPS = [
   { key:"name",     question:"Hey! What's your name?",               placeholder:"Type your name…",                         type:"text",     required:true  },
-  { key:"location", question:"Where's the issue happening?",         placeholder:"Main Sanctuary, Youth Room, Lobby…",       type:"text",     required:true  },
+  { key:"location", question:"What part of the project is this about?",         placeholder:"Homepage, booking page, the logo…",       type:"text",     required:true  },
   { key:"issue",    question:"Tell us what's going on.",             placeholder:"Describe what's happening — any detail helps…", type:"textarea", required:true  },
   { key:"contact",  question:"How can we reach you?",                placeholder:"Email or phone number",                    type:"text",     required:false },
   { key:"photo",    question:"Got a photo or screenshot?",           placeholder:"",                                         type:"photo",    required:false },
@@ -168,17 +167,17 @@ function PublicForm({ onSubmit }) {
   };
 
   if (done) return (
-    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"40px 24px", textAlign:"center", fontFamily:"'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"40px 24px", textAlign:"center", fontFamily:"'Archivo',system-ui,sans-serif" }}>
       <div style={{ width:80, height:80, borderRadius:"50%", background:"rgba(16,185,129,0.15)", border:"2px solid rgba(16,185,129,0.35)", color:B.green, display:"flex", alignItems:"center", justifyContent:"center", marginBottom:28 }}><Check size={38} strokeWidth={2.5} /></div>
       <h2 style={{ margin:"0 0 12px", fontSize:28, fontWeight:800, color:B.white, letterSpacing:"-0.04em" }}>
         Got it{answers.name?`, ${answers.name.split(" ")[0]}`:""}!
       </h2>
       <p style={{ color:"rgba(255,255,255,0.5)", fontSize:16, lineHeight:1.7, maxWidth:300, margin:"0 auto 36px" }}>
-        Someone from our team will follow up with you{answers.contact?` at ${answers.contact}`:""} as soon as possible.
+        Nick has it and will follow up{answers.contact?` at ${answers.contact}`:""} if he needs anything else.
       </p>
       {tip && (
         <div style={{ background:"rgba(239,100,35,0.12)", border:"1.5px solid rgba(239,100,35,0.35)", borderRadius:14, padding:"14px 16px", margin:"0 auto 36px", maxWidth:320, textAlign:"left" }}>
-          <div style={{ fontSize:11, fontWeight:700, color:B.orange, letterSpacing:"0.06em", textTransform:"uppercase", marginBottom:5 }}>
+          <div style={{ fontSize:11, fontWeight:700, color:B.accent, letterSpacing:"0.06em", textTransform:"uppercase", marginBottom:5 }}>
             <Sparkles size={12} style={{ verticalAlign:"-2px", marginRight:5 }} />While you wait
           </div>
           <div style={{ fontSize:14, color:"rgba(255,255,255,0.85)", lineHeight:1.5 }}>{tip}</div>
@@ -195,13 +194,13 @@ function PublicForm({ onSubmit }) {
   const slideStyle = { opacity:anim?0:1, transform:anim?`translateX(${dir==="forward"?"28px":"-28px"})`:"translateX(0)", transition:"opacity 0.2s ease,transform 0.2s ease" };
 
   return (
-    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", fontFamily:"'DM Sans',system-ui,sans-serif", overflow:"hidden" }}>
+    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", fontFamily:"'Archivo',system-ui,sans-serif", overflow:"hidden" }}>
       <div style={{ padding:"16px 20px", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0 }}>
-        <HarbixLogo dark />
-        <span style={{ fontSize:11, color:"rgba(255,255,255,0.3)", fontWeight:600, letterSpacing:"0.06em", textTransform:"uppercase" }}>GodChasers Church</span>
+        <PhaselineLogo dark />
+        <span style={{ fontSize:11, color:"rgba(255,255,255,0.3)", fontWeight:600, letterSpacing:"0.06em", textTransform:"uppercase" }}>Project updates</span>
       </div>
       <div style={{ height:3, background:"rgba(255,255,255,0.08)", flexShrink:0 }}>
-        <div style={{ height:"100%", background:B.orange, width:`${progress}%`, transition:"width 0.4s ease", borderRadius:"0 2px 2px 0" }} />
+        <div style={{ height:"100%", background:B.accent, width:`${progress}%`, transition:"width 0.4s ease", borderRadius:"0 2px 2px 0" }} />
       </div>
       <div style={{ flex:1, overflowY:"auto", padding:"28px 24px 16px", display:"flex", flexDirection:"column" }}>
         <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:36, flexShrink:0 }}>
@@ -219,12 +218,12 @@ function PublicForm({ onSubmit }) {
             <input ref={inputRef} value={current} onChange={e=>{setCurrent(e.target.value);setError(false);}}
               onKeyDown={e=>{ if(e.key==="Enter"){ e.preventDefault(); advance(); } }}
               placeholder={s.placeholder} enterKeyHint={step===STEPS.length-1?"send":"next"}
-              style={{ width:"100%", background:"rgba(255,255,255,0.09)", border:`1.5px solid ${error?"#FF6B6B":"rgba(255,255,255,0.18)"}`, borderRadius:14, padding:"16px 18px", fontSize:18, color:B.white, outline:"none", fontFamily:"inherit", WebkitAppearance:"none", caretColor:B.orange, boxSizing:"border-box" }} />
+              style={{ width:"100%", background:"rgba(255,255,255,0.09)", border:`1.5px solid ${error?"#FF6B6B":"rgba(255,255,255,0.18)"}`, borderRadius:14, padding:"16px 18px", fontSize:18, color:B.white, outline:"none", fontFamily:"inherit", WebkitAppearance:"none", caretColor:B.accent, boxSizing:"border-box" }} />
           )}
           {s.type==="textarea" && (
             <textarea ref={inputRef} value={current} onChange={e=>{setCurrent(e.target.value);setError(false);}}
               placeholder={s.placeholder} rows={4}
-              style={{ width:"100%", background:"rgba(255,255,255,0.09)", border:`1.5px solid ${error?"#FF6B6B":"rgba(255,255,255,0.18)"}`, borderRadius:14, padding:"16px 18px", fontSize:16, color:B.white, outline:"none", fontFamily:"inherit", resize:"none", minHeight:120, caretColor:B.orange, boxSizing:"border-box" }} />
+              style={{ width:"100%", background:"rgba(255,255,255,0.09)", border:`1.5px solid ${error?"#FF6B6B":"rgba(255,255,255,0.18)"}`, borderRadius:14, padding:"16px 18px", fontSize:16, color:B.white, outline:"none", fontFamily:"inherit", resize:"none", minHeight:120, caretColor:B.accent, boxSizing:"border-box" }} />
           )}
           {s.type==="photo" && (
             photoPreview ? (
@@ -256,7 +255,7 @@ function PublicForm({ onSubmit }) {
           {!s.required && (
             <button onClick={skip} style={{ padding:"15px 20px", background:"rgba(255,255,255,0.07)", color:"rgba(255,255,255,0.5)", border:"1.5px solid rgba(255,255,255,0.1)", borderRadius:14, fontSize:15, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>Skip</button>
           )}
-          <button onClick={advance} disabled={loading} style={{ flex:1, background:B.orange, color:B.white, border:"none", borderRadius:14, padding:"16px 0", fontSize:17, fontWeight:800, cursor:loading?"default":"pointer", fontFamily:"inherit", opacity:loading?0.8:1 }}>
+          <button onClick={advance} disabled={loading} style={{ flex:1, background:B.accent, color:B.white, border:"none", borderRadius:14, padding:"16px 0", fontSize:17, fontWeight:800, cursor:loading?"default":"pointer", fontFamily:"inherit", opacity:loading?0.8:1 }}>
             {loading?"Sending…":step===STEPS.length-1?"Submit »":"Next »"}
           </button>
         </div>
@@ -288,9 +287,9 @@ function GoogleLogin({ onLogin }) {
       }
       const result = await signInWithPopup(auth, googleProvider);
       const email  = result.user.email;
-      if (!email.endsWith("@godchasers.church")) {
+      if (!isOwner(result.user)) {
         await signOut(auth);
-        setErr("Access restricted to @godchasers.church accounts only.");
+        setErr("This dashboard is private.");
         setLoading(false);
         return;
       }
@@ -309,13 +308,13 @@ function GoogleLogin({ onLogin }) {
   };
 
   return (
-    <div style={{ minHeight:"100vh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'Archivo',system-ui,sans-serif" }}>
       <div style={{ background:B.white, borderRadius:24, padding:"40px 32px", width:"100%", maxWidth:380, textAlign:"center", boxShadow:"0 20px 60px rgba(0,0,0,0.35)" }}>
-        <HarbixLogo size="lg" />
-        <p style={{ color:B.textSub, fontSize:13, margin:"8px 0 28px", lineHeight:1.5 }}>Agent portal · GodChasers AV Team</p>
+        <PhaselineLogo size="lg" />
+        <p style={{ color:B.textSub, fontSize:13, margin:"8px 0 28px", lineHeight:1.5 }}>Private dashboard</p>
         <div style={{ background:B.offWhite, borderRadius:14, padding:"14px 16px", marginBottom:24, border:`1px solid ${B.border}` }}>
           <div style={{ fontSize:13, color:B.textSub, lineHeight:1.6 }}>
-            Sign in with your <strong style={{ color:B.text }}>@godchasers.church</strong> Google account to access the agent portal.
+            Sign in with your Google account to open the dashboard.
           </div>
         </div>
         {err && (
@@ -330,7 +329,7 @@ function GoogleLogin({ onLogin }) {
           </svg>
           {loading?"Signing in…":"Continue with Google"}
         </button>
-        <p style={{ marginTop:18, fontSize:11, color:B.muted, lineHeight:1.5 }}>Only @godchasers.church accounts can access this portal.</p>
+        <p style={{ marginTop:18, fontSize:11, color:B.muted, lineHeight:1.5 }}>Only the owner can sign in here.</p>
       </div>
     </div>
   );
@@ -364,7 +363,7 @@ function TicketCard({ ticket, agent, canAct=true, onClaim, onUnclaim, onClick })
         </div>
         <p style={{ margin:0, fontSize:13, color:B.textSub, lineHeight:1.55, display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>{ticket.issue}</p>
         {ticket.ai?.firstStep && (
-          <p style={{ margin:"10px 0 0", fontSize:11.5, color:B.orange, lineHeight:1.45, display:"flex", alignItems:"flex-start", gap:5 }}>
+          <p style={{ margin:"10px 0 0", fontSize:11.5, color:B.accent, lineHeight:1.45, display:"flex", alignItems:"flex-start", gap:5 }}>
             <Sparkles size={13} style={{ flexShrink:0, marginTop:1 }} />
             <span style={{ display:"-webkit-box", WebkitLineClamp:1, WebkitBoxOrient:"vertical", overflow:"hidden" }}>{ticket.ai.firstStep}</span>
           </p>
@@ -373,12 +372,12 @@ function TicketCard({ ticket, agent, canAct=true, onClaim, onUnclaim, onClick })
       {ticket.status !== "closed" && (
         <div style={{ borderTop:`1px solid ${B.border}`, padding:"10px 14px", background:B.offWhite, display:"flex", gap:8 }}>
           {canAct && isUnclaimed && ticket.status==="waiting" && (
-            <button onClick={e=>{e.stopPropagation();onClaim(ticket.id);}} style={{ ...BTN.orangeSolid, flex:1, fontSize:13, padding:"9px 0", borderRadius:10 }}>» Claim Ticket</button>
+            <button onClick={e=>{e.stopPropagation();onClaim(ticket.id);}} style={{ ...BTN.accentSolid, flex:1, fontSize:13, padding:"9px 0", borderRadius:10 }}>» Claim Ticket</button>
           )}
           {isMine && ticket.status==="on-it" && (
             <>
               <button onClick={e=>{e.stopPropagation();onUnclaim(ticket.id);}} style={{ ...BTN.ghost, fontSize:12, padding:"8px 12px", borderRadius:10 }}>Release</button>
-              <button onClick={onClick} style={{ ...BTN.orangeSolid, flex:1, fontSize:13, padding:"9px 0", borderRadius:10 }}>View & Update →</button>
+              <button onClick={onClick} style={{ ...BTN.accentSolid, flex:1, fontSize:13, padding:"9px 0", borderRadius:10 }}>View & Update →</button>
             </>
           )}
           {!isMine && ticket.claimedBy && (
@@ -410,7 +409,7 @@ function TicketRow({ ticket, agent, canAct=true, onClaim, onUnclaim, onClick }) 
       <div style={{ display:"flex", alignItems:"center", gap:8, flexShrink:0 }}>
         <StatusBadge status={ticket.status} />
         {canAct && isUnclaimed && ticket.status==="waiting" && (
-          <button onClick={e=>{e.stopPropagation();onClaim(ticket.id);}} style={{ ...BTN.orangeSolid, fontSize:12, padding:"6px 12px", borderRadius:8 }}>Claim</button>
+          <button onClick={e=>{e.stopPropagation();onClaim(ticket.id);}} style={{ ...BTN.accentSolid, fontSize:12, padding:"6px 12px", borderRadius:8 }}>Claim</button>
         )}
         {isMine && (
           <button onClick={e=>{e.stopPropagation();onUnclaim(ticket.id);}} style={{ ...BTN.ghost, fontSize:12, padding:"6px 10px", borderRadius:8 }}>Release</button>
@@ -446,8 +445,7 @@ function DeptBadge({ department }) {
 // ── Ticket Detail ─────────────────────────────────────────────
 function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=false, onDelete, onBack }) {
   const [comment, setComment]         = useState("");
-  const [commentType, setCommentType] = useState("internal");
-  const [drafting, setDrafting]       = useState(false);
+  const commentType = "internal";
   const [lightbox, setLightbox]       = useState(false);
   const [saving, setSaving]           = useState(false);
 
@@ -468,17 +466,6 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
 
   const handleStatusChange = async (newStatus) => {
     await update({ status: newStatus }, `Status changed to ${STATUS[newStatus]?.label}`);
-    // Notify submitter if done or closed and they have an email
-    if ((newStatus === "done" || newStatus === "closed") && ticket.contact?.includes("@")) {
-      try {
-        const token = await auth.currentUser.getIdToken();
-        await fetch("/api/notify-submitter", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-          body: JSON.stringify({ ticket_id: ticket.id, type: "resolved" }),
-        });
-      } catch(e) { console.error("Resolved notification failed:", e); }
-    }
   };
 
   const handleAssign = async (teamMember) => {
@@ -486,16 +473,6 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
       { assignedTo: teamMember },
       teamMember ? `Assigned to ${teamMember.name}` : "Assignment removed"
     );
-    if (teamMember) {
-      try {
-        const token = await auth.currentUser.getIdToken();
-        await fetch("/api/notify-agent", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-          body: JSON.stringify({ ticket_id: ticket.id }),
-        });
-      } catch(e) { console.error("Assignment notification failed:", e); }
-    }
   };
 
   const addComment = async () => {
@@ -507,22 +484,11 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
       activity,
       updatedAt: serverTimestamp()
     });
-    // Notify submitter on reply
-    if (commentType==="reply" && ticket.contact?.includes("@")) {
-      try {
-        const token = await auth.currentUser.getIdToken();
-        await fetch("/api/notify-submitter", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-          body: JSON.stringify({ ticket_id: ticket.id, type: "reply" }),
-        });
-      } catch(e) { console.error("Reply notification failed:", e); }
-    }
     setComment("");
   };
 
   return (
-    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'Archivo',system-ui,sans-serif" }}>
       {lightbox && (
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.88)", zIndex:999, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }} onClick={()=>setLightbox(false)}>
           <img src={ticket.photoURL} alt="attachment" style={{ maxWidth:"95vw", maxHeight:"90vh", borderRadius:12 }} />
@@ -558,9 +524,9 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
 
         {/* AI suggested first step */}
         {ticket.ai?.firstStep && (
-          <div style={{ background:B.orangeLight, border:"1.5px solid #FDDECE", borderRadius:16, padding:"16px 20px", marginBottom:14 }}>
+          <div style={{ background:B.accentLight, border:"1.5px solid #FDDECE", borderRadius:16, padding:"16px 20px", marginBottom:14 }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
-              <div style={{ fontSize:11, fontWeight:700, color:B.orange, textTransform:"uppercase", letterSpacing:"0.08em" }}><Sparkles size={12} style={{ verticalAlign:"-2px", marginRight:5 }} />Suggested First Step</div>
+              <div style={{ fontSize:11, fontWeight:700, color:B.accent, textTransform:"uppercase", letterSpacing:"0.08em" }}><Sparkles size={12} style={{ verticalAlign:"-2px", marginRight:5 }} />Suggested First Step</div>
               {typeof ticket.ai.confidence==="number" && ticket.ai.confidence>0 && (
                 <span style={{ fontSize:11, color:B.muted, fontWeight:600 }}>{Math.round(ticket.ai.confidence*100)}% match</span>
               )}
@@ -575,7 +541,7 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
           <div style={{ fontSize:11, fontWeight:700, color:B.muted, textTransform:"uppercase", letterSpacing:"0.08em", marginBottom:14 }}>Department</div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:20 }}>
             {Object.entries(DEPARTMENT).map(([key,val])=>(
-              <button key={key} onClick={()=>update({department:key},`Department set to ${val.label}`)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${(ticket.department||"unsorted")===key?B.orange:B.border}`, background:(ticket.department||"unsorted")===key?B.orangeLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:(ticket.department||"unsorted")===key?700:400, color:(ticket.department||"unsorted")===key?B.orange:B.text }}>
+              <button key={key} onClick={()=>update({department:key},`Department set to ${val.label}`)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${(ticket.department||"unsorted")===key?B.accent:B.border}`, background:(ticket.department||"unsorted")===key?B.accentLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:(ticket.department||"unsorted")===key?700:400, color:(ticket.department||"unsorted")===key?B.accent:B.text }}>
                 <span style={{ width:7, height:7, borderRadius:"50%", background:val.dot }} />{val.label}
               </button>
             ))}
@@ -583,7 +549,7 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
           <div style={{ fontSize:11, fontWeight:700, color:B.muted, textTransform:"uppercase", letterSpacing:"0.08em", marginBottom:14 }}>Priority & Due Date</div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:16 }}>
             {Object.entries(PRIORITY).map(([key,val])=>(
-              <button key={key} onClick={()=>update({priority:key},`Priority set to ${val.label}`)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${(ticket.priority||"normal")===key?B.orange:B.border}`, background:(ticket.priority||"normal")===key?B.orangeLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:(ticket.priority||"normal")===key?700:400, color:(ticket.priority||"normal")===key?B.orange:B.text }}>
+              <button key={key} onClick={()=>update({priority:key},`Priority set to ${val.label}`)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${(ticket.priority||"normal")===key?B.accent:B.border}`, background:(ticket.priority||"normal")===key?B.accentLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:(ticket.priority||"normal")===key?700:400, color:(ticket.priority||"normal")===key?B.accent:B.text }}>
                 <span style={{ width:7, height:7, borderRadius:"50%", background:val.dot }} />{val.label}
               </button>
             ))}
@@ -602,7 +568,7 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
           <div style={{ fontSize:11, fontWeight:700, color:B.muted, textTransform:"uppercase", letterSpacing:"0.08em", marginBottom:14 }}>Status</div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:20 }}>
             {Object.entries(STATUS).map(([key,val])=>(
-              <button key={key} onClick={()=>handleStatusChange(key)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${ticket.status===key?B.orange:B.border}`, background:ticket.status===key?B.orangeLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:ticket.status===key?700:400, color:ticket.status===key?B.orange:B.text }}>
+              <button key={key} onClick={()=>handleStatusChange(key)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${ticket.status===key?B.accent:B.border}`, background:ticket.status===key?B.accentLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:ticket.status===key?700:400, color:ticket.status===key?B.accent:B.text }}>
                 <span style={{ width:7, height:7, borderRadius:"50%", background:val.dot }} />{val.label}
               </button>
             ))}
@@ -613,16 +579,16 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
             <select value={ticket.assignedTo?.id||""} onChange={e=>{
               const member = team.find(m=>m.id===e.target.value)||null;
               handleAssign(member);
-            }} style={{ width:"100%", padding:"11px 40px 11px 14px", borderRadius:10, border:`1.5px solid ${ticket.assignedTo?B.orange:B.border}`, fontSize:14, color:ticket.assignedTo?B.orange:B.text, background:ticket.assignedTo?B.orangeLight:B.white, fontFamily:"inherit", cursor:"pointer", appearance:"auto" }}>
+            }} style={{ width:"100%", padding:"11px 40px 11px 14px", borderRadius:10, border:`1.5px solid ${ticket.assignedTo?B.accent:B.border}`, fontSize:14, color:ticket.assignedTo?B.accent:B.text, background:ticket.assignedTo?B.accentLight:B.white, fontFamily:"inherit", cursor:"pointer", appearance:"auto" }}>
               <option value="">Unassigned — tap to assign</option>
               {team.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </div>
           {ticket.assignedTo && (
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", background:B.orangeLight, borderRadius:10, padding:"10px 14px", marginBottom:14, border:`1px solid #FDDECE` }}>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", background:B.accentLight, borderRadius:10, padding:"10px 14px", marginBottom:14, border:`1px solid #FDDECE` }}>
               <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                <Avatar initials={ticket.assignedTo.avatar} size={28} color={B.orange} />
-                <span style={{ fontSize:13, fontWeight:700, color:B.orange }}>{ticket.assignedTo.name}</span>
+                <Avatar initials={ticket.assignedTo.avatar} size={28} color={B.accent} />
+                <span style={{ fontSize:13, fontWeight:700, color:B.accent }}>{ticket.assignedTo.name}</span>
                 <span style={{ fontSize:11, color:B.textSub }}>assigned</span>
               </div>
               <button onClick={()=>handleAssign(null)} style={{ background:"none", border:"none", fontSize:12, color:B.muted, cursor:"pointer", fontFamily:"inherit", fontWeight:600 }}>Remove</button>
@@ -642,7 +608,7 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
               )}
             </div>
           ) : (
-            <button onClick={()=>update({claimedBy:agent,status:"on-it"},"Claimed ticket")} style={{ ...BTN.orangeSolid, width:"100%", padding:"12px 0", borderRadius:10, fontSize:14 }}>» Claim This Ticket</button>
+            <button onClick={()=>update({claimedBy:agent,status:"on-it"},"Claimed ticket")} style={{ ...BTN.accentSolid, width:"100%", padding:"12px 0", borderRadius:10, fontSize:14 }}>» Claim This Ticket</button>
           )}
         </div>
         )}
@@ -654,7 +620,7 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
             <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
               {[...(ticket.activity||[])].reverse().map(a=>(
                 <div key={a.id} style={{ display:"flex", alignItems:"flex-start", gap:10 }}>
-                  <div style={{ width:6, height:6, borderRadius:"50%", background:B.orange, marginTop:5, flexShrink:0 }} />
+                  <div style={{ width:6, height:6, borderRadius:"50%", background:B.accent, marginTop:5, flexShrink:0 }} />
                   <div style={{ flex:1 }}>
                     <span style={{ fontSize:13, color:B.text }}>{a.action}</span>
                     <span style={{ fontSize:11, color:B.muted, marginLeft:6 }}>by {a.agent} · {timeAgo(a.ts)}</span>
@@ -689,59 +655,10 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
           </div>
           {!readOnly && (
           <div style={{ borderTop:`1px solid ${B.border}`, paddingTop:16 }}>
-            <div style={{ display:"flex", gap:6, marginBottom:10 }}>
-              {[["internal","Internal note"],["reply","Reply to submitter"]].map(([t,label])=>(
-                <button key={t} onClick={()=>setCommentType(t)} style={{ flex:1, padding:"7px 10px", borderRadius:8, border:`1.5px solid ${commentType===t?B.orange:B.border}`, background:commentType===t?B.orangeLight:B.white, color:commentType===t?B.orange:B.textSub, fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>{label}</button>
-              ))}
-            </div>
-            {commentType==="reply" && (
-              <button
-                disabled={drafting}
-                onClick={async ()=>{
-                  setDrafting(true);
-                  try {
-                    const token = await auth.currentUser.getIdToken();
-                    const r = await fetch("/api/draft-reply", {
-                      method:  "POST",
-                      headers: { "Content-Type":"application/json", "Authorization":`Bearer ${token}` },
-                      body: JSON.stringify({
-                        ticket: {
-                          name:       ticket.name,
-                          issue:      ticket.issue,
-                          location:   ticket.location,
-                          status:     ticket.status,
-                          department: ticket.department,
-                          priority:   ticket.priority,
-                        },
-                        comments:  (ticket.comments||[]).slice(-6).map(c=>({ author:c.author, type:c.type, text:c.text })),
-                        agentName: agent.name,
-                      }),
-                    });
-                    const data = await r.json();
-                    if (data.draft) setComment(data.draft);
-                    else alert("Couldn't generate a draft right now — try again in a moment.");
-                  } catch (e) {
-                    console.error("Draft failed:", e);
-                    alert("Couldn't generate a draft right now — try again in a moment.");
-                  } finally {
-                    setDrafting(false);
-                  }
-                }}
-                style={{ ...BTN.ghost, width:"100%", marginBottom:8, padding:"9px 0", borderRadius:8, fontSize:12.5, color:B.orange, borderColor:"#FDDECE", background:B.orangeLight, display:"flex", alignItems:"center", justifyContent:"center", gap:6, opacity:drafting?0.6:1 }}>
-                <Sparkles size={14} /> {drafting ? "Drafting…" : "Draft reply with AI"}
-              </button>
-            )}
-            {commentType==="reply" && (
-              <div style={{ fontSize:11, marginBottom:8, padding:"6px 10px", borderRadius:8, background: ticket.contact?.includes("@") ? B.greenBg : B.amberBg, color: ticket.contact?.includes("@") ? B.greenText : B.amberText, fontWeight:600 }}>
-                {ticket.contact?.includes("@")
-                  ? `Email will be sent to ${ticket.contact}`
-                  : `No email on file — submitter provided "${ticket.contact||"nothing"}" as contact. Email will not be sent.`}
-              </div>
-            )}
             <textarea value={comment} onChange={e=>setComment(e.target.value)}
-              placeholder={commentType==="reply"?"Write a reply — submitter will be notified…":"Add a note only your team can see…"}
+              placeholder="Add a private note…"
               style={{ ...INP(false), resize:"none", minHeight:85, fontFamily:"inherit", marginBottom:10 }} rows={3} />
-            <button style={{ ...BTN.orangeSolid, width:"100%", padding:"12px 0", borderRadius:10, fontSize:14 }} onClick={addComment} disabled={saving}>
+            <button style={{ ...BTN.accentSolid, width:"100%", padding:"12px 0", borderRadius:10, fontSize:14 }} onClick={addComment} disabled={saving}>
               {saving?"Saving…":"Add Comment"}
             </button>
           </div>
@@ -793,7 +710,7 @@ function NewTicketModal({ agent, onClose, onSubmit }) {
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:100, display:"flex", alignItems:"flex-end", justifyContent:"center", fontFamily:"'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:100, display:"flex", alignItems:"flex-end", justifyContent:"center", fontFamily:"'Archivo',system-ui,sans-serif" }}>
       <div style={{ background:B.white, borderRadius:"20px 20px 0 0", padding:"24px 20px 36px", width:"100%", maxWidth:580, maxHeight:"92vh", overflowY:"auto", boxShadow:"0 -8px 40px rgba(0,0,0,0.25)" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:22 }}>
           <h2 style={{ margin:0, fontSize:20, fontWeight:800, color:B.text, letterSpacing:"-0.03em" }}>Create Ticket</h2>
@@ -810,7 +727,7 @@ function NewTicketModal({ agent, onClose, onSubmit }) {
         <Field label="Initial Status" error={false}>
           <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
             {Object.entries(STATUS).slice(0,3).map(([k,v])=>(
-              <button key={k} onClick={()=>setStatus(k)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${status===k?B.orange:B.border}`, background:status===k?B.orangeLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:status===k?700:400, color:status===k?B.orange:B.text }}>
+              <button key={k} onClick={()=>setStatus(k)} style={{ display:"flex", alignItems:"center", gap:6, padding:"7px 13px", borderRadius:8, border:`1.5px solid ${status===k?B.accent:B.border}`, background:status===k?B.accentLight:B.white, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:status===k?700:400, color:status===k?B.accent:B.text }}>
                 <span style={{ width:7, height:7, borderRadius:"50%", background:v.dot }} />{v.label}
               </button>
             ))}
@@ -831,7 +748,7 @@ function NewTicketModal({ agent, onClose, onSubmit }) {
         </Field>
         <div style={{ display:"flex", gap:10 }}>
           <button style={{ ...BTN.ghost, flex:1, padding:"12px 0", borderRadius:10, fontSize:14 }} onClick={onClose}>Cancel</button>
-          <button style={{ ...BTN.orangeSolid, flex:2, padding:"12px 0", borderRadius:10, fontSize:14, opacity:saving?0.7:1 }} onClick={submit} disabled={saving}>
+          <button style={{ ...BTN.accentSolid, flex:2, padding:"12px 0", borderRadius:10, fontSize:14, opacity:saving?0.7:1 }} onClick={submit} disabled={saving}>
             {saving?"Creating…":"Create Ticket"}
           </button>
         </div>
@@ -841,7 +758,7 @@ function NewTicketModal({ agent, onClose, onSubmit }) {
 }
 
 // ── Agent Dashboard ───────────────────────────────────────────
-function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLogout, onInventory, initialTicketId, onTicketLinkOpened }) {
+function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLogout, initialTicketId, onTicketLinkOpened }) {
   const isAdmin   = agent.role === "admin";
   const access    = agent.access || {};
   const myDepts   = Object.keys(access);                       // departments I can see
@@ -919,28 +836,27 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
   }
 
   return (
-    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'Archivo',system-ui,sans-serif" }}>
       {showNew && <NewTicketModal agent={agent} onClose={()=>setShowNew(false)}
         onSubmit={async (...args)=>{ const result = await onAdd(...args); if (result?.department) notifyRouted(result.department); return result; }} />}
 
       {/* Routing toast — confirms where the AI sent an agent-created ticket */}
       {toast && (
         <div className="hx-fade" style={{ position:"fixed", bottom:20, left:"50%", transform:"translateX(-50%)", zIndex:300, background:B.navy, color:B.white, borderRadius:12, padding:"11px 18px", fontSize:13, fontWeight:600, display:"flex", alignItems:"center", gap:8, boxShadow:"0 8px 24px rgba(28,27,34,0.25)" }}>
-          <Sparkles size={15} color={B.orange} />
+          <Sparkles size={15} color={B.accent} />
           Routed to {DEPARTMENT[toast]?.label || toast}
         </div>
       )}
       <div style={{ background:B.navy, padding:"0 16px", position:"sticky", top:0, zIndex:10 }}>
         <div className="hx-shell" style={{ height:54, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-          <HarbixLogo dark size="sm" />
+          <PhaselineLogo dark size="sm" />
           <span style={{ fontSize:10, fontWeight:700, letterSpacing:"0.05em", textTransform:"uppercase", padding:"3px 9px", borderRadius:20, background:"rgba(255,255,255,0.1)", color:"rgba(255,255,255,0.65)", display:"inline-flex", alignItems:"center", gap:4, whiteSpace:"nowrap" }}>
             {!isAdmin && editDepts.length===0 && <Eye size={11} />}{roleLabel}
           </span>
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-          {canCreate && <button style={{ ...BTN.orangeSolid, fontSize:13, padding:"7px 14px", borderRadius:8 }} onClick={()=>setShowNew(true)}>+ New</button>}
-          <button style={{ ...BTN.ghost, fontSize:13, padding:"7px 14px", borderRadius:8, background:"rgba(255,255,255,0.08)", color:"rgba(255,255,255,0.7)", border:"1.5px solid rgba(255,255,255,0.15)" }} onClick={onInventory}><Package size={15} /> Inventory</button>
+          {canCreate && <button style={{ ...BTN.accentSolid, fontSize:13, padding:"7px 14px", borderRadius:8 }} onClick={()=>setShowNew(true)}>+ New</button>}
           <div style={{ display:"flex", alignItems:"center", gap:7, cursor:"pointer" }} onClick={onLogout}>
             {agent.photo
               ? <img src={agent.photo} alt="avatar" style={{ width:28, height:28, borderRadius:"50%", objectFit:"cover" }} />
@@ -953,7 +869,7 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
       </div>
       <div style={{ background:B.navy, padding:"0 16px 16px" }}>
         <div className="hx-shell" style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:8 }}>
-          {[["Open","all",counts.all,B.white],["Waiting","waiting",counts.waiting,B.amber],["Mine","mine",counts.mine,B.orange],["Done","done",counts.done,B.green]].map(([label,key,count,color])=>(
+          {[["Open","all",counts.all,B.white],["Waiting","waiting",counts.waiting,B.amber],["Mine","mine",counts.mine,B.accent],["Done","done",counts.done,B.green]].map(([label,key,count,color])=>(
             <button key={label} onClick={()=>setTab(key)} style={{ background:tab===key?"rgba(255,255,255,0.14)":"rgba(255,255,255,0.07)", border:tab===key?"1.5px solid rgba(255,255,255,0.25)":"1.5px solid transparent", borderRadius:12, padding:"12px 10px", textAlign:"center", cursor:"pointer", fontFamily:"inherit" }}>
               <div style={{ fontSize:22, fontWeight:800, color, lineHeight:1, letterSpacing:"-0.03em" }}>{count}</div>
               <div style={{ fontSize:11, color:"rgba(255,255,255,0.4)", marginTop:3, fontWeight:600 }}>{label}</div>
@@ -966,7 +882,7 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
         {[["all","Open"],["waiting","Waiting"],["mine","My Queue"],["assigned","Assigned to Me"],["critical","Critical"],["done","Done"]]
           .filter(([key])=>!(!canCreate&&(key==="mine"||key==="assigned")))
           .map(([key,label])=>(
-          <button key={key} onClick={()=>setTab(key)} style={{ background:"none", border:"none", borderBottom:`2.5px solid ${tab===key?B.orange:"transparent"}`, padding:"13px 14px", fontSize:13, fontWeight:tab===key?700:500, color:tab===key?B.orange:B.textSub, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap" }}>
+          <button key={key} onClick={()=>setTab(key)} style={{ background:"none", border:"none", borderBottom:`2.5px solid ${tab===key?B.accent:"transparent"}`, padding:"13px 14px", fontSize:13, fontWeight:tab===key?700:500, color:tab===key?B.accent:B.textSub, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap" }}>
             {label} ({counts[key]||0})
           </button>
         ))}
@@ -1002,7 +918,7 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search tickets…" style={{ flex:1, padding:"10px 14px", borderRadius:10, border:`1.5px solid ${B.border}`, fontSize:13, color:B.text, outline:"none", fontFamily:"inherit", background:B.white, WebkitAppearance:"none" }} />
         <div style={{ display:"flex", gap:4 }}>
           {[["card",<LayoutGrid size={16} />],["list",<List size={16} />]].map(([v,icon])=>(
-            <button key={v} onClick={()=>setView(v)} style={{ width:38, height:38, borderRadius:8, border:`1.5px solid ${view===v?B.orange:B.border}`, background:view===v?B.orangeLight:B.white, color:view===v?B.orange:B.textSub, fontSize:15, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>{icon}</button>
+            <button key={v} onClick={()=>setView(v)} style={{ width:38, height:38, borderRadius:8, border:`1.5px solid ${view===v?B.accent:B.border}`, background:view===v?B.accentLight:B.white, color:view===v?B.accent:B.textSub, fontSize:15, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>{icon}</button>
           ))}
         </div>
       </div>
@@ -1034,12 +950,12 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
 // ── Not-set-up screen — signed in but not in the agents directory ──
 function NotSetUp({ agent, onLogout }) {
   return (
-    <div style={{ minHeight:"100vh", background:B.offWhite, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:B.offWhite, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'Archivo',system-ui,sans-serif" }}>
       <div style={{ background:B.white, border:`1px solid ${B.border}`, borderRadius:20, padding:"36px 32px", maxWidth:400, textAlign:"center" }} className="hx-card">
-        <div style={{ display:"flex", justifyContent:"center", marginBottom:18 }}><HarbixLogo size="md" /></div>
+        <div style={{ display:"flex", justifyContent:"center", marginBottom:18 }}><PhaselineLogo size="md" /></div>
         <h2 style={{ margin:"0 0 10px", fontSize:19, fontWeight:800, color:B.text, letterSpacing:"-0.02em" }}>Almost there, {agent.name.split(" ")[0]}</h2>
         <p style={{ margin:"0 0 24px", fontSize:14, color:B.textSub, lineHeight:1.65 }}>
-          Your Google account is verified, but it hasn't been added to the Harbix team directory yet. Ask an admin to add <strong style={{ color:B.text }}>{agent.email}</strong> and you'll be all set.
+          Your Google account is verified, but it isn't the owner account for this dashboard. Sign out and use <strong style={{ color:B.text }}>{OWNER_EMAIL || "the owner account"}</strong>.
         </p>
         <button onClick={onLogout} style={{ ...BTN.ghost, width:"100%", padding:"12px 0", borderRadius:10 }}>Sign out</button>
       </div>
@@ -1048,6 +964,12 @@ function NotSetUp({ agent, onLogout }) {
 }
 
 // ── Root App — real Firebase wired up ────────────────────────
+// Only the owner (VITE_OWNER_EMAIL) can sign in. Firestore rules enforce the same.
+const OWNER_EMAIL = (import.meta.env.VITE_OWNER_EMAIL || "").toLowerCase();
+function isOwner(user) {
+  return !!(OWNER_EMAIL && user?.email && user.emailVerified !== false && user.email.toLowerCase() === OWNER_EMAIL);
+}
+
 // ── Email deep links: /ticket/{id} opens that ticket once the agent is logged in
 const DEEP_LINK_TICKET_ID =
   typeof window !== "undefined" && window.location.pathname.startsWith("/ticket/")
@@ -1058,7 +980,6 @@ export default function App() {
   const [user, setUser]       = useState(undefined); // undefined = loading
   const [agent, setAgent]     = useState(null);
   const [tickets, setTickets] = useState([]);
-  const [team, setTeam]       = useState([]);
   const [pendingTicketId, setPendingTicketId] = useState(DEEP_LINK_TICKET_ID);
   const [page, setPage]       = useState(
     typeof window !== "undefined" && (["/agent","/login"].includes(window.location.pathname) || DEEP_LINK_TICKET_ID)
@@ -1072,31 +993,11 @@ export default function App() {
     getRedirectResult(auth).then(async (result) => {
       if (!result) return;
       const firebaseUser = result.user;
-      if (!firebaseUser?.email?.endsWith("@godchasers.church")) {
+      if (!isOwner(firebaseUser)) {
         await signOut(auth);
         return;
       }
-      let role = "unlisted", access = {};
-      try {
-        const snap = await getDoc(doc(db, "agents", firebaseUser.email));
-        if (snap.exists()) {
-          const d = snap.data();
-          if (d.role === "admin") {
-            role = "admin";
-          } else {
-            role = "member";
-            if (d.access && typeof d.access === "object") {
-              access = d.access;
-            } else if (d.role === "viewer") {
-              access = { av:"view", tech:"view", facilities:"view" };
-            } else if (d.department) {
-              access = { [d.department]:"edit" };
-            }
-          }
-        }
-      } catch (e) {
-        console.error("Agent lookup failed in redirect handler:", e);
-      }
+      const role = "admin", access = {};
       setAgent({
         id:     firebaseUser.uid,
         name:   firebaseUser.displayName || firebaseUser.email,
@@ -1116,34 +1017,9 @@ export default function App() {
   // ── Auth listener — auto-redirect on refresh if already logged in
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser && firebaseUser.email?.endsWith("@godchasers.church")) {
-        // Permissions come from the agents directory (doc ID = email).
-        // role: "admin" sees + does everything. Everyone else has an
-        // `access` map of department -> "edit" | "view", e.g.
-        // { av: "view", tech: "view", facilities: "edit" }.
-        // No doc = "unlisted" → friendly not-set-up screen, and Firestore
-        // rules block their reads anyway.
-        let role = "unlisted", access = {};
-        try {
-          const snap = await getDoc(doc(db, "agents", firebaseUser.email));
-          if (snap.exists()) {
-            const d = snap.data();
-            if (d.role === "admin") {
-              role = "admin";
-            } else {
-              role = "member";
-              if (d.access && typeof d.access === "object") {
-                access = d.access;
-              } else if (d.role === "viewer") {
-                access = { av:"view", tech:"view", facilities:"view" }; // legacy shape
-              } else if (d.department) {
-                access = { [d.department]:"edit" }; // legacy shape
-              }
-            }
-          }
-        } catch (e) {
-          console.error("Agent directory lookup failed:", e);
-        }
+      if (firebaseUser && isOwner(firebaseUser)) {
+        // Single-owner app: the owner sees and edits everything.
+        const role = "admin", access = {};
         const a = {
           id:     firebaseUser.uid,
           name:   firebaseUser.displayName || firebaseUser.email,
@@ -1189,13 +1065,8 @@ export default function App() {
     return unsub;
   }, [agent]);
 
-  // ── Fetch agent directory from Firestore (not bundled in client JS)
-  useEffect(() => {
-    if (!agent || agent.role === "unlisted") { setTeam([]); return; }
-    getDocs(collection(db, "agents")).then(snap => {
-      setTeam(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-  }, [agent]);
+  // ── Single-owner app: the "team" is just the owner
+  const team = agent ? [{ id: agent.email, name: agent.name, email: agent.email, avatar: agent.avatar, role: "admin" }] : [];
 
   // ── Submit ticket (public form)
   const handleSubmit = async (answers, photoFile) => {
@@ -1244,19 +1115,8 @@ export default function App() {
     };
 
     // Save to Firestore
-    const docRef = await addDoc(collection(db, "tickets"), ticketData);
+    await addDoc(collection(db, "tickets"), ticketData);
 
-    // Send to Planning Center via serverless function
-    try {
-      await fetch("/api/submit-ticket", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...ticketData, firestoreId: docRef.id, createdAt: new Date().toISOString() }),
-      });
-    } catch (e) {
-      console.error("PC sync failed:", e);
-      // Non-fatal — ticket is already in Firestore
-    }
 
     // Return the tip so the form's confirmation screen can show it
     return { selfHelpTip: triage.selfHelpTip };
@@ -1313,17 +1173,7 @@ export default function App() {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    const docRef = await addDoc(collection(db, "tickets"), ticketData);
-    // Notify the tech inbox — same as public form submissions (non-fatal if it fails)
-    try {
-      await fetch("/api/submit-ticket", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...ticketData, firestoreId: docRef.id, createdAt: new Date().toISOString() }),
-      });
-    } catch (e) {
-      console.error("Ticket notification failed:", e);
-    }
+    await addDoc(collection(db, "tickets"), ticketData);
     return { department: triage.department };
   };
 
@@ -1336,17 +1186,12 @@ export default function App() {
     await deleteDoc(doc(db, "tickets", id));
   };
 
-  // ── QR scan intercept — render inventory checkout directly, no auth needed
-  if (typeof window !== "undefined" && window.location.pathname.startsWith("/inventory/asset/")) {
-    return <HarbixInventory />;
-  }
-
   // Loading state while Firebase checks auth
   if (user === undefined) return (
     <div style={{ minHeight:"100vh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", alignItems:"center", justifyContent:"center" }}>
       <div style={{ textAlign:"center" }}>
-        <div style={{ display:"flex", justifyContent:"center", marginBottom:12 }}><HarbixLogo dark size="lg" /></div>
-        <div style={{ fontSize:14, color:"rgba(255,255,255,0.4)", fontFamily:"'DM Sans',sans-serif" }}>Loading…</div>
+        <div style={{ display:"flex", justifyContent:"center", marginBottom:12 }}><PhaselineLogo dark size="lg" /></div>
+        <div style={{ fontSize:14, color:"rgba(255,255,255,0.4)", fontFamily:"'Archivo',sans-serif" }}>Loading…</div>
       </div>
     </div>
   );
@@ -1354,7 +1199,6 @@ export default function App() {
   // If agent is logged in, show dashboard or inventory depending on page
   if (agent) {
     if (agent.role === "unlisted") return <NotSetUp agent={agent} onLogout={handleLogout} />;
-    if (page === "inventory") return <HarbixInventory onBack={() => setPage("agent")} />;
     return (
       <AgentDashboard
         agent={agent}
@@ -1364,7 +1208,6 @@ export default function App() {
         onAdd={handleAdd}
         onDelete={handleDelete}
         onLogout={handleLogout}
-        onInventory={() => setPage("inventory")}
         initialTicketId={pendingTicketId}
         onTicketLinkOpened={() => setPendingTicketId(null)}
       />
@@ -1372,7 +1215,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ fontFamily:"'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ fontFamily:"'Archivo',system-ui,sans-serif" }}>
       {page === "public" && <PublicForm onSubmit={handleSubmit} />}
       {page === "login"  && <GoogleLogin onLogin={handleLogin} />}
     </div>

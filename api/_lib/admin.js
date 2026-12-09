@@ -1,6 +1,6 @@
 // api/_lib/admin.js
 // Shared Firebase Admin SDK initializer and agent-auth helper.
-// Used by draft-reply, notify-agent, and notify-submitter.
+// Used by owner-only endpoints.
 // The underscore prefix on _lib keeps Vercel from deploying this as an endpoint.
 
 import { initializeApp, getApps, cert } from "firebase-admin/app";
@@ -25,10 +25,10 @@ export function getAdminDb() {
 }
 
 // Verifies the Firebase ID token in the Authorization header and confirms
-// the caller's email is @godchasers.church.
+// the caller is the owner (OWNER_EMAIL env var, verified Google email).
 // Returns the decoded token on success.
 // Throws an Error with a `.status` property (401 or 403) on failure.
-export async function verifyChurchAgent(req) {
+export async function verifyOwner(req) {
   initAdmin();
   const token = (req.headers.authorization || "").replace("Bearer ", "");
   if (!token) {
@@ -39,12 +39,13 @@ export async function verifyChurchAgent(req) {
   let decoded;
   try {
     decoded = await getAuth().verifyIdToken(token);
-  } catch (_) {
+  } catch {
     const err = new Error("Invalid auth token");
     err.status = 401;
     throw err;
   }
-  if (!decoded.email?.endsWith("@godchasers.church")) {
+  const owner = (process.env.OWNER_EMAIL || "").toLowerCase();
+  if (!owner || !decoded.email_verified || decoded.email?.toLowerCase() !== owner) {
     const err = new Error("Not authorized");
     err.status = 403;
     throw err;

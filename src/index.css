@@ -1,7 +1,7 @@
-/* src/index.css — Harbix global styles */
+/* src/index.css — Phaseline global styles */
 /* Replaces the Vite template CSS (the old #root { width: 1126px } was why the app wasn't full screen on desktop). */
 
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800;9..40,900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Bowlby+One+SC&family=Comic+Neue:wght@700&display=swap');
 
 * { box-sizing: border-box; }
 
@@ -13,7 +13,7 @@ html, body, #root {
 }
 
 body {
-  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Archivo', system-ui, -apple-system, sans-serif;
   background: #F8F7F5;
   color: #1C1B22;
   text-rendering: optimizeLegibility;

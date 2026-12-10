@@ -264,14 +264,11 @@ function PublicForm({ onSubmit }) {
   );
 }
 
-// Safari (including iOS Safari) blocks popup-based OAuth — detect it so we
-// can fall back to the redirect flow, which navigates the whole page instead.
-function isSafariOrIOS() {
-  const ua = navigator.userAgent;
-  return /iPad|iPhone|iPod/.test(ua) || (/^((?!chrome|android).)*safari/i.test(ua));
-}
-
 // ── Google Login ──────────────────────────────────────────────
+// Popup first, in every browser. The redirect flow is only a fallback for
+// a blocked popup: with authDomain on firebaseapp.com, Safari's storage
+// partitioning hides the redirect result from the app, so a redirect
+// sign-in lands back on this screen still signed out.
 function GoogleLogin({ onLogin }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr]         = useState("");
@@ -279,12 +276,6 @@ function GoogleLogin({ onLogin }) {
   const handleGoogleLogin = async () => {
     setLoading(true); setErr("");
     try {
-      if (isSafariOrIOS()) {
-        // Redirect flow: page navigates to Google and back; onAuthStateChanged
-        // in App handles the result automatically after the redirect returns.
-        await signInWithRedirect(auth, googleProvider);
-        return;
-      }
       const result = await signInWithPopup(auth, googleProvider);
       const email  = result.user.email;
       if (!isOwner(result.user)) {
@@ -293,16 +284,25 @@ function GoogleLogin({ onLogin }) {
         setLoading(false);
         return;
       }
+      const name = result.user.displayName || email;
       const agent = {
         id:     result.user.uid,
-        name:   result.user.displayName,
+        name,
         email,
-        avatar: result.user.displayName.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase(),
+        avatar: name.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase(),
         photo:  result.user.photoURL,
       };
       onLogin(agent);
     } catch (e) {
-      setErr("Sign-in failed. Please try again.");
+      if (e?.code === "auth/popup-blocked") {
+        // Page navigates to Google and back; App's redirect handler picks it up.
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      if (e?.code !== "auth/popup-closed-by-user" && e?.code !== "auth/cancelled-popup-request") {
+        console.error("Google sign-in failed:", e);
+        setErr("Sign-in failed. Please try again.");
+      }
     }
     setLoading(false);
   };

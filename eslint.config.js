@@ -18,4 +18,9 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    // Vercel serverless functions and scripts run on Node
+    files: ['api/**/*.js', 'script/**/*.{js,mjs}'],
+    languageOptions: { globals: globals.node },
+  },
 ])

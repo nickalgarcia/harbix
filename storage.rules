@@ -2,14 +2,11 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
-    // ── Ticket photo attachments ─────────────────────────────────────────────
-    // Write: intentionally unauthenticated — the public ticket form has no login.
-    //   Constrained to images ≤ 10 MB so a public visitor cannot upload
-    //   arbitrary file types or arbitrarily large payloads.
-    // Read: the owner only (same email as firestore.rules).
+    // ── Legacy ticket photos ─────────────────────────────────────────────────
+    // The public ticket form is gone, so uploads are closed. The owner can
+    // still read old photos (same email as firestore.rules).
     match /tickets/{ticketId}/{filename} {
-      allow write: if request.resource.size  < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow write: if false;
       allow read:  if request.auth != null
                    && request.auth.token.email_verified == true
                    && request.auth.token.email.lower() == "nick.agarcia103@gmail.com";

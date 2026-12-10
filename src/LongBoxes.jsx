@@ -1,5 +1,6 @@
 // src/LongBoxes.jsx
-// Clients ("long boxes") and their projects ("issues").
+// Clients ("long boxes") and their projects ("issues"). Rendered inside the
+// Dashboard shell.
 // Each client has a private link (/c/<token>) that will open their report
 // page and update form. Owner-only: Firestore rules block everyone else.
 
@@ -7,16 +8,11 @@ import { useEffect, useState } from "react";
 import {
   collection, addDoc, updateDoc, doc, onSnapshot, query, orderBy, serverTimestamp,
 } from "firebase/firestore";
-import { ChevronLeft, Copy, Check, RefreshCw, Plus } from "lucide-react";
+import { Copy, Check, RefreshCw, Plus } from "lucide-react";
 import { db } from "./firebase";
-import { B, FONT, PhaselineLogo } from "./theme";
+import { B, FONT } from "./theme";
+import { label, h2, input, btnInk, btnLine } from "./ui";
 import { STAGES, stageIndex, COVER_INKS, inkFor, newLinkToken, clientLinkURL } from "./catalog";
-
-const label = { fontFamily: FONT.lettering, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", color: B.textSub };
-const h2 = { margin: 0, fontFamily: FONT.display, fontWeight: 400, fontSize: 26, color: B.text };
-const input = { width: "100%", minHeight: 44, padding: "10px 12px", border: `1.5px solid ${B.border}`, borderRadius: 4, fontSize: 15, fontFamily: FONT.body, color: B.text, background: B.white, boxSizing: "border-box" };
-const btnInk = { minHeight: 44, padding: "0 16px", border: `2px solid ${B.text}`, borderRadius: 3, background: B.text, color: B.white, fontFamily: FONT.body, fontWeight: 700, fontSize: 13, letterSpacing: "0.04em", textTransform: "uppercase", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 };
-const btnLine = { ...btnInk, background: "transparent", color: B.text, border: `2px solid ${B.border}` };
 
 // ── Data ──────────────────────────────────────────────────────
 // Run a Firestore write; on failure, log it and tell the owner.
@@ -222,7 +218,7 @@ function NewIssueForm({ client, nextNo }) {
 }
 
 // ── Main view ─────────────────────────────────────────────────
-export default function LongBoxes({ onBack }) {
+export default function LongBoxes() {
   const clients  = useCollection("clients");
   const projects = useCollection("projects");
   const [selectedId, setSelectedId] = useState(null);
@@ -239,18 +235,9 @@ export default function LongBoxes({ onBack }) {
     updateDoc(doc(db, "clients", selected.id), { active: selected.active === false, updatedAt: serverTimestamp() }));
 
   return (
-    <div style={{ minHeight: "100vh", background: B.offWhite, color: B.text, fontFamily: FONT.body }}>
-      <header style={{ background: B.text, padding: "0 16px" }}>
-        <div style={{ maxWidth: 1280, margin: "0 auto", height: 56, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button type="button" onClick={onBack} aria-label="Back to tickets" style={{ background: "none", border: 0, color: B.white, cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}><ChevronLeft size={22} /></button>
-            <PhaselineLogo dark size="sm" />
-          </div>
-          <span style={{ ...label, color: "rgba(255,255,255,0.7)" }}>Clients and projects</span>
-        </div>
-      </header>
+    <div style={{ color: B.text, fontFamily: FONT.body }}>
 
-      <main style={{ maxWidth: 1280, margin: "0 auto", padding: "28px 20px 64px", display: "flex", flexDirection: "column", gap: 28 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
         <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, flexWrap: "wrap", borderBottom: `3px solid ${B.text}`, paddingBottom: 10 }}>
             <h1 style={{ ...h2, fontSize: 34 }}>The long boxes</h1>
@@ -300,7 +287,7 @@ export default function LongBoxes({ onBack }) {
             </div>
           </section>
         )}
-      </main>
+      </div>
     </div>
   );
 }

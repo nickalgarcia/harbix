@@ -2,8 +2,9 @@ rules_version = '2';
 
 // Phaseline: single-owner security rules.
 //
-// Only the owner can read or change anything. The public form may create
-// a ticket with locked initial values (until submissions move server-side).
+// Only the owner can read or change anything. Client-facing pages go
+// through the serverless API (Admin SDK), never straight to Firestore.
+// Legacy `tickets` documents fall under the owner-only catch-all.
 //
 // The owner email below must match VITE_OWNER_EMAIL / OWNER_EMAIL and the
 // copy in storage.rules. Keep it lowercase.
@@ -17,64 +18,14 @@ service cloud.firestore {
         && request.auth.token.email.lower() == "nick.agarcia103@gmail.com";
     }
 
-    // ── Tickets ─────────────────────────────────────────────
-    match /tickets/{ticketId} {
-      // ── Public create (anonymous) ────────────────────────
-      // Allows the public ticket form to submit while blocking direct-SDK
-      // attackers from injecting forged fields (fake status, comments, etc.)
-      // or writing multi-MB documents.
-      //
-      // Constraints:
-      //   • Required string fields must be present and within size bounds.
-      //   • Server-controlled fields (status, claimedBy, comments, activity)
-      //     are locked to their safe initial values.
-      //   • Privileged fields (role, assignedTo) must not be present.
-      //   • department / priority / ai / photoURL / timestamps are intentionally
-      //     unconstrained here — they are either validated outputs of the triage
-      //     endpoint or controlled Storage URLs.
-      allow create: if
-        // ── Required string fields, size-bounded ──────────────────────────
-        request.resource.data.name     is string
-          && request.resource.data.name.size()     <= 200
-        && request.resource.data.issue    is string
-          && request.resource.data.issue.size()    <= 3000
-        && request.resource.data.location is string
-          && request.resource.data.location.size() <= 300
-        // contact is optional; if present it must be a bounded string
-        && (!('contact' in request.resource.data)
-            || (request.resource.data.contact is string
-                && request.resource.data.contact.size() <= 300))
-        // ── Server-controlled fields locked to safe initial values ────────
-        && request.resource.data.status    == "waiting"
-        && request.resource.data.claimedBy == null
-        && request.resource.data.comments  is list
-          && request.resource.data.comments.size() == 0
-        // activity must be absent — it is appended via updateDoc only
-        && !('activity' in request.resource.data)
-        // ── No privileged fields ─────────────────────────────────────────
-        && !('role'       in request.resource.data)
-        && !('assignedTo' in request.resource.data);
-
-      // ── Owner create (dashboard) ─────────────────────────────
-      // The owner can create tickets with any initial status.
-      allow create: if isOwner()
-        && request.resource.data.name     is string
-          && request.resource.data.name.size()     <= 200
-        && request.resource.data.issue    is string
-          && request.resource.data.issue.size()    <= 3000
-        && request.resource.data.location is string
-          && request.resource.data.location.size() <= 300
-        && (!('contact' in request.resource.data)
-            || (request.resource.data.contact is string
-                && request.resource.data.contact.size() <= 300))
-        && request.resource.data.status in ["waiting", "on-it", "done", "closed"]
-        && request.resource.data.comments is list
-          && request.resource.data.comments.size() == 0
-        && !('activity' in request.resource.data)
-        && !('role' in request.resource.data);
-
-      // Only the owner can read, change or delete tickets
-      allow read, update, delete: if isOwner();
+    // ── Submissions ("letters") ─────────────────────────────
+    // Clients never write here directly: /api/submit saves letters with
+    // the Admin SDK after checking the client's link token.
+    match /submissions/{letterId} {
+      allow read, delete: if isOwner();
+      allow update: if isOwner()
+        && request.resource.data.status in ["new", "read", "archived"];
+      allow create: if false;
     }
 
     // ── Clients ("long boxes") ──────────────────────────────

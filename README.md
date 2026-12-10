@@ -39,10 +39,18 @@ Server (Vercel):
 | --- | --- |
 | `clients` | `name`, `contactName`, `color` (cover ink), `linkToken` (private client link), `active`, `notes`, `createdAt`, `updatedAt` |
 | `projects` | `clientId`, `name`, `issueNo`, `tagline`, `stage` (`script` → `pencils` → `inks` → `colors` → `letters` → `onstands`), `createdAt`, `updatedAt` |
-| `tickets` | Legacy Harbix tickets; replaced by submissions and panels in later steps |
+| `submissions` | Letters from clients: `clientId`, `clientName`, `projectId`, `projectName`, `fromName`, `message`, `status` (`new` / `read` / `archived`), `source`, `ai`, `createdAt`, `updatedAt` |
 
-Each client's private link is `/c/<linkToken>`. It will open the client's report
-page with a "Send an update" form (built in later steps).
+Each client's private link is `/c/<linkToken>`. It shows where their projects
+stand and has a "Send an update" form. The page talks only to the API:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/client?token=` | Client name and project stages for an active client link |
+| `POST /api/submit` | Saves an update as a letter (honeypot + rate limit) |
+
+The API needs the Firebase Admin env vars. To run it locally, use `vercel dev`
+instead of `npm run dev` (Vite alone doesn't serve `/api`).
 
 ## Security rules
 

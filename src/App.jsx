@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { auth, db, storage, googleProvider } from "./firebase";
 import { B, BTN, INP, PhaselineLogo, Chip, Avatar } from "./theme";
+import LongBoxes from "./LongBoxes";
 
 // ── Brand palette, buttons, inputs, logo, chips, avatars now live in src/theme.js ──
 
@@ -167,7 +168,7 @@ function PublicForm({ onSubmit }) {
   };
 
   if (done) return (
-    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"40px 24px", textAlign:"center", fontFamily:"'Archivo',system-ui,sans-serif" }}>
+    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"40px 24px", textAlign:"center", fontFamily:"'Bricolage Grotesque',system-ui,sans-serif" }}>
       <div style={{ width:80, height:80, borderRadius:"50%", background:"rgba(16,185,129,0.15)", border:"2px solid rgba(16,185,129,0.35)", color:B.green, display:"flex", alignItems:"center", justifyContent:"center", marginBottom:28 }}><Check size={38} strokeWidth={2.5} /></div>
       <h2 style={{ margin:"0 0 12px", fontSize:28, fontWeight:800, color:B.white, letterSpacing:"-0.04em" }}>
         Got it{answers.name?`, ${answers.name.split(" ")[0]}`:""}!
@@ -194,7 +195,7 @@ function PublicForm({ onSubmit }) {
   const slideStyle = { opacity:anim?0:1, transform:anim?`translateX(${dir==="forward"?"28px":"-28px"})`:"translateX(0)", transition:"opacity 0.2s ease,transform 0.2s ease" };
 
   return (
-    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", fontFamily:"'Archivo',system-ui,sans-serif", overflow:"hidden" }}>
+    <div style={{ height:"100dvh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", flexDirection:"column", fontFamily:"'Bricolage Grotesque',system-ui,sans-serif", overflow:"hidden" }}>
       <div style={{ padding:"16px 20px", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0 }}>
         <PhaselineLogo dark />
         <span style={{ fontSize:11, color:"rgba(255,255,255,0.3)", fontWeight:600, letterSpacing:"0.06em", textTransform:"uppercase" }}>Project updates</span>
@@ -308,7 +309,7 @@ function GoogleLogin({ onLogin }) {
   };
 
   return (
-    <div style={{ minHeight:"100vh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'Archivo',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'Bricolage Grotesque',system-ui,sans-serif" }}>
       <div style={{ background:B.white, borderRadius:24, padding:"40px 32px", width:"100%", maxWidth:380, textAlign:"center", boxShadow:"0 20px 60px rgba(0,0,0,0.35)" }}>
         <PhaselineLogo size="lg" />
         <p style={{ color:B.textSub, fontSize:13, margin:"8px 0 28px", lineHeight:1.5 }}>Private dashboard</p>
@@ -488,7 +489,7 @@ function TicketDetail({ ticket, agent, team, onUpdate, readOnly=false, isAdmin=f
   };
 
   return (
-    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'Archivo',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'Bricolage Grotesque',system-ui,sans-serif" }}>
       {lightbox && (
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.88)", zIndex:999, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }} onClick={()=>setLightbox(false)}>
           <img src={ticket.photoURL} alt="attachment" style={{ maxWidth:"95vw", maxHeight:"90vh", borderRadius:12 }} />
@@ -710,7 +711,7 @@ function NewTicketModal({ agent, onClose, onSubmit }) {
   };
 
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:100, display:"flex", alignItems:"flex-end", justifyContent:"center", fontFamily:"'Archivo',system-ui,sans-serif" }}>
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:100, display:"flex", alignItems:"flex-end", justifyContent:"center", fontFamily:"'Bricolage Grotesque',system-ui,sans-serif" }}>
       <div style={{ background:B.white, borderRadius:"20px 20px 0 0", padding:"24px 20px 36px", width:"100%", maxWidth:580, maxHeight:"92vh", overflowY:"auto", boxShadow:"0 -8px 40px rgba(0,0,0,0.25)" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:22 }}>
           <h2 style={{ margin:0, fontSize:20, fontWeight:800, color:B.text, letterSpacing:"-0.03em" }}>Create Ticket</h2>
@@ -758,7 +759,7 @@ function NewTicketModal({ agent, onClose, onSubmit }) {
 }
 
 // ── Agent Dashboard ───────────────────────────────────────────
-function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLogout, initialTicketId, onTicketLinkOpened }) {
+function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLogout, onLongBoxes, initialTicketId, onTicketLinkOpened }) {
   const isAdmin   = agent.role === "admin";
   const access    = agent.access || {};
   const myDepts   = Object.keys(access);                       // departments I can see
@@ -836,7 +837,7 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
   }
 
   return (
-    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'Archivo',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:B.offWhite, fontFamily:"'Bricolage Grotesque',system-ui,sans-serif" }}>
       {showNew && <NewTicketModal agent={agent} onClose={()=>setShowNew(false)}
         onSubmit={async (...args)=>{ const result = await onAdd(...args); if (result?.department) notifyRouted(result.department); return result; }} />}
 
@@ -856,6 +857,7 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
           </span>
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+          <button style={{ ...BTN.ghost, fontSize:13, padding:"7px 14px", borderRadius:8, background:"rgba(255,255,255,0.08)", color:"rgba(255,255,255,0.85)", border:"1.5px solid rgba(255,255,255,0.2)" }} onClick={onLongBoxes}>Long boxes</button>
           {canCreate && <button style={{ ...BTN.accentSolid, fontSize:13, padding:"7px 14px", borderRadius:8 }} onClick={()=>setShowNew(true)}>+ New</button>}
           <div style={{ display:"flex", alignItems:"center", gap:7, cursor:"pointer" }} onClick={onLogout}>
             {agent.photo
@@ -950,7 +952,7 @@ function AgentDashboard({ agent, tickets, team, onUpdate, onAdd, onDelete, onLog
 // ── Not-set-up screen — signed in but not in the agents directory ──
 function NotSetUp({ agent, onLogout }) {
   return (
-    <div style={{ minHeight:"100vh", background:B.offWhite, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'Archivo',system-ui,sans-serif" }}>
+    <div style={{ minHeight:"100vh", background:B.offWhite, display:"flex", alignItems:"center", justifyContent:"center", padding:24, fontFamily:"'Bricolage Grotesque',system-ui,sans-serif" }}>
       <div style={{ background:B.white, border:`1px solid ${B.border}`, borderRadius:20, padding:"36px 32px", maxWidth:400, textAlign:"center" }} className="hx-card">
         <div style={{ display:"flex", justifyContent:"center", marginBottom:18 }}><PhaselineLogo size="md" /></div>
         <h2 style={{ margin:"0 0 10px", fontSize:19, fontWeight:800, color:B.text, letterSpacing:"-0.02em" }}>Almost there, {agent.name.split(" ")[0]}</h2>
@@ -1191,7 +1193,7 @@ export default function App() {
     <div style={{ minHeight:"100vh", background:`linear-gradient(160deg,${B.deep} 0%,${B.navy} 100%)`, display:"flex", alignItems:"center", justifyContent:"center" }}>
       <div style={{ textAlign:"center" }}>
         <div style={{ display:"flex", justifyContent:"center", marginBottom:12 }}><PhaselineLogo dark size="lg" /></div>
-        <div style={{ fontSize:14, color:"rgba(255,255,255,0.4)", fontFamily:"'Archivo',sans-serif" }}>Loading…</div>
+        <div style={{ fontSize:14, color:"rgba(255,255,255,0.4)", fontFamily:"'Bricolage Grotesque',sans-serif" }}>Loading…</div>
       </div>
     </div>
   );
@@ -1199,6 +1201,7 @@ export default function App() {
   // If agent is logged in, show dashboard or inventory depending on page
   if (agent) {
     if (agent.role === "unlisted") return <NotSetUp agent={agent} onLogout={handleLogout} />;
+    if (page === "clients") return <LongBoxes onBack={() => setPage("agent")} />;
     return (
       <AgentDashboard
         agent={agent}
@@ -1210,12 +1213,13 @@ export default function App() {
         onLogout={handleLogout}
         initialTicketId={pendingTicketId}
         onTicketLinkOpened={() => setPendingTicketId(null)}
+        onLongBoxes={() => setPage("clients")}
       />
     );
   }
 
   return (
-    <div style={{ fontFamily:"'Archivo',system-ui,sans-serif" }}>
+    <div style={{ fontFamily:"'Bricolage Grotesque',system-ui,sans-serif" }}>
       {page === "public" && <PublicForm onSubmit={handleSubmit} />}
       {page === "login"  && <GoogleLogin onLogin={handleLogin} />}
     </div>

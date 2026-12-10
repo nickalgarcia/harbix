@@ -1,7 +1,7 @@
 /* src/index.css — Phaseline global styles */
 /* Replaces the Vite template CSS (the old #root { width: 1126px } was why the app wasn't full screen on desktop). */
 
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Bowlby+One+SC&family=Comic+Neue:wght@700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bowlby+One+SC&family=Barlow+Condensed:wght@600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&display=swap');
 
 * { box-sizing: border-box; }
 
@@ -13,9 +13,9 @@ html, body, #root {
 }
 
 body {
-  font-family: 'Archivo', system-ui, -apple-system, sans-serif;
-  background: #F8F7F5;
-  color: #1C1B22;
+  font-family: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+  background: #FAFAF7;
+  color: #15130F;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -84,4 +84,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     align-items: start;
     gap: 14px;
   }
+}
+
+/* ── Halftone print texture (issue covers) ───────────────────── */
+.pl-halftone {
+  background-image: radial-gradient(#15130F 0.9px, transparent 1.3px);
+  background-size: 5px 5px;
 }

@@ -77,6 +77,30 @@ service cloud.firestore {
       allow read, update, delete: if isOwner();
     }
 
+    // ── Clients ("long boxes") ──────────────────────────────
+    // Owner only. Client-facing pages will read through the server
+    // (Admin SDK) by link token, never directly.
+    match /clients/{clientId} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.linkToken is string
+        && request.resource.data.linkToken.size() >= 20;
+    }
+
+    // ── Projects ("issues") ─────────────────────────────────
+    match /projects/{projectId} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.clientId is string
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.stage in ["script", "pencils", "inks", "colors", "letters", "onstands"];
+    }
+
     // ── Everything else: owner only ─────────────────────────
     match /{document=**} {
       allow read, write: if isOwner();

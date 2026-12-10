@@ -2,8 +2,9 @@
 
 Nick Garcia's private freelance project tracker. Clients send updates through a
 simple webform (no login). An optional AI step turns plain language into tasks.
-Only Nick can sign in to the dashboard. The only email sent is a confirmation to
-the client that their submission was received, or that something went wrong.
+Only Nick can sign in to the dashboard. Phaseline sends no email: clients see a
+confirmation screen, and each client's private link also shows a read-only
+progress report.
 
 Phaseline started life as Harbix, a church help-desk app. The conversion is
 happening in stages; see the plan linked from the project thread.
@@ -11,7 +12,7 @@ happening in stages; see the plan linked from the project thread.
 ## Stack
 
 React 19 + Vite, hosted on Vercel, with serverless functions in `api/`.
-Firebase Firestore, Auth (Google sign-in) and Storage. Resend for email.
+Firebase Firestore, Auth (Google sign-in) and Storage.
 Anthropic API for the AI step.
 
 ## Environment variables
@@ -30,8 +31,18 @@ Server (Vercel):
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Firebase Admin service account |
 | `OWNER_EMAIL` | Same as `VITE_OWNER_EMAIL`, checked by owner-only endpoints |
 | `ANTHROPIC_API_KEY` | AI step |
-| `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO` | Client confirmation emails |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limiting on public endpoints (optional) |
+
+## Data model
+
+| Collection | Fields |
+| --- | --- |
+| `clients` | `name`, `contactName`, `color` (cover ink), `linkToken` (private client link), `active`, `notes`, `createdAt`, `updatedAt` |
+| `projects` | `clientId`, `name`, `issueNo`, `tagline`, `stage` (`script` → `pencils` → `inks` → `colors` → `letters` → `onstands`), `createdAt`, `updatedAt` |
+| `tickets` | Legacy Harbix tickets; replaced by submissions and panels in later steps |
+
+Each client's private link is `/c/<linkToken>`. It will open the client's report
+page with a "Send an update" form (built in later steps).
 
 ## Security rules
 

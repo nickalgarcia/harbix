@@ -1,7 +1,7 @@
 // src/theme.jsx
 // Phaseline design tokens: single source of truth for colors, buttons,
 // inputs and the logo. Collector's-edition look: white and ink chrome,
-// hunter green as the brand accent, red only for urgency. Color otherwise
+// hunter green as the brand accent, Brick only for urgency. Color otherwise
 // lives on each client's issue covers.
 
 // ── Brand palette ─────────────────────────────────────────────
@@ -26,18 +26,29 @@ export const B = {
   blue:        "#3B82F6",
   blueBg:      "#DBEAFE",
   blueText:    "#1E40AF",
-  red:         "#D63A2F",   // the one interface color for urgency
-  redBg:       "#FBE4E1",
-  redText:     "#9A2A21",
+  red:         "#B8432F",   // Brick: the one interface color for urgency
+  redBg:       "#F6E3DF",
+  redText:     "#8C3122",
+  streetlight: "#E8B04A",   // urgency in the Noir variant
+  newsprint:   "#EFEBE3",
   amber:       "#E0A21B",
   amberBg:     "#FEF3C7",
   amberText:   "#92400E",
 };
 
+// ── Type ──────────────────────────────────────────────────────
+// Headings: Bowlby One SC. Body: Bricolage Grotesque. Lettering (captions,
+// labels, dates, editor's notes): Barlow Condensed, always uppercase.
+export const FONT = {
+  display:  "'Bowlby One SC','Bricolage Grotesque',sans-serif",
+  body:     "'Bricolage Grotesque',system-ui,sans-serif",
+  lettering:"'Barlow Condensed','Bricolage Grotesque',sans-serif",
+};
+
 // ── Button tokens ─────────────────────────────────────────────
 export const BTN = {
-  accentSolid: { background:B.accent, color:B.white, border:"none", borderRadius:10, padding:"10px 20px", fontSize:14, fontWeight:700, cursor:"pointer", fontFamily:"'Archivo',system-ui,sans-serif", display:"inline-flex", alignItems:"center", justifyContent:"center", gap:6 },
-  ghost:       { background:B.white, color:B.textSub, border:`1.5px solid ${B.border}`, borderRadius:10, padding:"10px 20px", fontSize:14, fontWeight:600, cursor:"pointer", fontFamily:"'Archivo',system-ui,sans-serif", display:"inline-flex", alignItems:"center", justifyContent:"center", gap:6 },
+  accentSolid: { background:B.accent, color:B.white, border:"none", borderRadius:10, padding:"10px 20px", fontSize:14, fontWeight:700, cursor:"pointer", fontFamily:"'Bricolage Grotesque',system-ui,sans-serif", display:"inline-flex", alignItems:"center", justifyContent:"center", gap:6 },
+  ghost:       { background:B.white, color:B.textSub, border:`1.5px solid ${B.border}`, borderRadius:10, padding:"10px 20px", fontSize:14, fontWeight:600, cursor:"pointer", fontFamily:"'Bricolage Grotesque',system-ui,sans-serif", display:"inline-flex", alignItems:"center", justifyContent:"center", gap:6 },
 };
 
 // ── Input style factory ───────────────────────────────────────
@@ -46,7 +57,7 @@ export const INP = (err) => ({
   border:`1.5px solid ${err?B.red:B.border}`,
   fontSize:14, color:B.text, outline:"none",
   boxSizing:"border-box", background:B.white,
-  fontFamily:"'Archivo',system-ui,sans-serif",
+  fontFamily:"'Bricolage Grotesque',system-ui,sans-serif",
   WebkitAppearance:"none",
 });
 
@@ -63,7 +74,7 @@ export function PhaselineLogo({ dark=false, size="md", sub }) {
         <path d="M16 33 L16 27" stroke={glow} strokeWidth="3.6" strokeDasharray="2 3" opacity="0.6" />
         <path d="M5 12 L5 29" stroke={glow} strokeWidth="2" strokeDasharray="1 4" opacity="0.4" />
       </svg>
-      <span style={{ fontSize:sz, fontWeight:400, color:dark?B.white:B.text, letterSpacing:"0.02em", textTransform:"uppercase", fontFamily:"'Bowlby One SC','Archivo',sans-serif", lineHeight:1 }}>
+      <span style={{ fontSize:sz, fontWeight:400, color:dark?B.white:B.text, letterSpacing:"0.02em", textTransform:"uppercase", fontFamily:FONT.display, lineHeight:1 }}>
         Phaseline
         {sub && <span style={{ fontWeight:500, fontSize:Math.max(11,sz-4), color:dark?"rgba(255,255,255,0.45)":B.muted, marginLeft:6, letterSpacing:"0", textTransform:"none" }}>{sub}</span>}
       </span>
@@ -82,7 +93,7 @@ export function Chip({ icon, children }) {
 
 export function Avatar({ initials, size=32, color=B.navy }) {
   return (
-    <div style={{ width:size, height:size, borderRadius:"50%", background:color, color:B.white, display:"flex", alignItems:"center", justifyContent:"center", fontSize:size*0.35, fontWeight:800, flexShrink:0, fontFamily:"'Archivo',sans-serif" }}>
+    <div style={{ width:size, height:size, borderRadius:"50%", background:color, color:B.white, display:"flex", alignItems:"center", justifyContent:"center", fontSize:size*0.35, fontWeight:800, flexShrink:0, fontFamily:"'Bricolage Grotesque',sans-serif" }}>
       {initials}
     </div>
   );

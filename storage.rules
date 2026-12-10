@@ -6,13 +6,13 @@ service firebase.storage {
     // Write: intentionally unauthenticated — the public ticket form has no login.
     //   Constrained to images ≤ 10 MB so a public visitor cannot upload
     //   arbitrary file types or arbitrarily large payloads.
-    // Read: the owner only. Replace OWNER_EMAIL_HERE as in firestore.rules.
+    // Read: the owner only (same email as firestore.rules).
     match /tickets/{ticketId}/{filename} {
       allow write: if request.resource.size  < 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
       allow read:  if request.auth != null
                    && request.auth.token.email_verified == true
-                   && request.auth.token.email.lower() == "OWNER_EMAIL_HERE";
+                   && request.auth.token.email.lower() == "nick.agarcia103@gmail.com";
     }
 
     // ── Deny everything else ─────────────────────────────────────────────────

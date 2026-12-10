@@ -36,8 +36,9 @@ Server (Vercel):
 ## Security rules
 
 `firestore.rules` and `storage.rules` allow only the owner to read or change
-data. Replace `OWNER_EMAIL_HERE` in both files with the owner's Google email
-before deploying them with `firebase deploy --only firestore:rules,storage`.
+data. The owner's Google email is written into both files; if it ever changes,
+update both along with the env vars, then deploy with
+`firebase deploy --only firestore:rules,storage`.
 
 ## Develop
 

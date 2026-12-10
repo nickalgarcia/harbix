@@ -5,9 +5,8 @@ rules_version = '2';
 // Only the owner can read or change anything. The public form may create
 // a ticket with locked initial values (until submissions move server-side).
 //
-// BEFORE DEPLOYING: replace OWNER_EMAIL_HERE below (and in storage.rules)
-// with the Google account you sign in with. Left as is, nobody can sign in,
-// which fails safe.
+// The owner email below must match VITE_OWNER_EMAIL / OWNER_EMAIL and the
+// copy in storage.rules. Keep it lowercase.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -15,7 +14,7 @@ service cloud.firestore {
     function isOwner() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() == "OWNER_EMAIL_HERE";
+        && request.auth.token.email.lower() == "nick.agarcia103@gmail.com";
     }
 
     // ── Tickets ─────────────────────────────────────────────

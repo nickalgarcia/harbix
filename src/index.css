@@ -38,7 +38,7 @@ input, textarea, select {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 input:focus-visible, textarea:focus-visible, select:focus-visible {
-  box-shadow: 0 0 0 3px rgba(239, 100, 35, 0.16);
+  box-shadow: 0 0 0 3px rgba(53, 94, 59, 0.16);
 }
 
 /* Cards (tickets, inventory panels) — lift on hover */

@@ -5,12 +5,17 @@
 // Firestore directly. `website` is a honeypot: humans never fill it.
 
 import { FieldValue }                        from "firebase-admin/firestore";
+import { waitUntil }                         from "@vercel/functions";
 import { getAdminDb }                        from "./_lib/admin.js";
 import { findClientByToken, projectsForClient } from "./_lib/clientLink.js";
 import { rateLimited, clientIP }             from "./_lib/ratelimit.js";
+import { autoDraft }                         from "./_lib/draftPanels.js";
 
 const MAX_MESSAGE = 4000;
 const MAX_NAME    = 100;
+
+// Covers the background drafting too: waitUntil shares this limit.
+export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -55,10 +60,16 @@ export default async function handler(req, res) {
       message:     message.trim(),
       status:      "new",
       source:      "form",
-      ai:          null,
+      ai:          process.env.ANTHROPIC_API_KEY ? { status: "pending", drafts: [] } : null,
       createdAt:   FieldValue.serverTimestamp(),
       updatedAt:   FieldValue.serverTimestamp(),
     });
+
+    // Draft panels after the client gets their confirmation. waitUntil keeps
+    // the function alive on Vercel; the client never waits on the AI.
+    if (process.env.ANTHROPIC_API_KEY) {
+      waitUntil(autoDraft(db, ref.id, client.id));
+    }
 
     return res.status(200).json({ ok: true, id: ref.id });
   } catch (err) {

@@ -30,7 +30,7 @@ Server (Vercel):
 | --- | --- |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Firebase Admin service account |
 | `OWNER_EMAIL` | Same as `VITE_OWNER_EMAIL`, checked by owner-only endpoints |
-| `ANTHROPIC_API_KEY` | AI step |
+| `ANTHROPIC_API_KEY` | AI drafts panels from letters with Claude Haiku (optional: without it, letters still save and drafting is off) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limiting on public endpoints (optional) |
 
 ## Data model
@@ -39,7 +39,9 @@ Server (Vercel):
 | --- | --- |
 | `clients` | `name`, `contactName`, `color` (cover ink), `linkToken` (private client link), `active`, `notes`, `createdAt`, `updatedAt` |
 | `projects` | `clientId`, `name`, `issueNo`, `tagline`, `stage` (`script` → `pencils` → `inks` → `colors` → `letters` → `onstands`), `createdAt`, `updatedAt` |
-| `submissions` | Letters from clients: `clientId`, `clientName`, `projectId`, `projectName`, `fromName`, `message`, `status` (`new` / `read` / `archived`), `source`, `ai`, `createdAt`, `updatedAt` |
+| `submissions` | Letters from clients: `clientId`, `clientName`, `projectId`, `projectName`, `fromName`, `message`, `status` (`new` / `read` / `archived`), `source`, `ai` (`status`, `drafts`, `model`, `error`, `at`), `createdAt`, `updatedAt` |
+| `draftUsage` | Server only. Automatic drafts used today, per client (`day`, `count`). Caps AI cost at 20 a day per client; later letters still save and can be drafted by hand |
+| `panels` | Tasks from accepted drafts: `clientId`, `projectId`, `title`, `details`, `type` (`change` / `bug` / `content` / `question`), `urgency` (`low` / `normal` / `urgent`), `status` (`todo` / `doing` / `blocked` / `done`), `visibleToClient`, `sourceLetterId`, `createdAt`, `updatedAt` |
 
 Each client's private link is `/c/<linkToken>`. It shows where their projects
 stand and has a "Send an update" form. The page talks only to the API:
@@ -47,7 +49,8 @@ stand and has a "Send an update" form. The page talks only to the API:
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/client?token=` | Client name and project stages for an active client link |
-| `POST /api/submit` | Saves an update as a letter (honeypot + rate limit) |
+| `POST /api/submit` | Saves an update as a letter (honeypot + rate limit), then drafts panels in the background |
+| `POST /api/draft-panels` | Owner only. Drafts (or redrafts) panels for one letter: the "Draft panels" button |
 
 The API needs the Firebase Admin env vars. To run it locally, use `vercel dev`
 instead of `npm run dev` (Vite alone doesn't serve `/api`).
@@ -55,7 +58,7 @@ instead of `npm run dev` (Vite alone doesn't serve `/api`).
 ## Security rules
 
 `firestore.rules` and `storage.rules` allow only the owner to read or change
-data. The owner's Google email is written into both files; if it ever changes,
+data, and deny any collection that has no rule of its own. The owner's Google email is written into both files; if it ever changes,
 update both along with the env vars, then deploy with
 `firebase deploy --only firestore:rules,storage`.
 

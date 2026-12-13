@@ -1,6 +1,7 @@
 // src/Letters.jsx
 // The Letters page: client updates sent through their private link, newest
-// first. Home of the dashboard. AI-drafted panels arrive in a later step.
+// first. Home of the dashboard. Under each letter, the "Editor's reply"
+// shows AI-drafted panels to accept, edit or dismiss.
 
 import { useEffect, useState } from "react";
 import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from "firebase/firestore";
@@ -9,6 +10,7 @@ import { B, FONT } from "./theme";
 import { label, h2, input, btnInk, btnLine } from "./ui";
 import { inkFor } from "./catalog";
 import { timeAgo } from "./time";
+import EditorsReply from "./EditorsReply";
 
 const VIEWS = [
   { key: "new",      label: "New" },
@@ -35,7 +37,7 @@ async function setStatus(id, status) {
   }
 }
 
-function Letter({ letter, client }) {
+function Letter({ letter, client, projects }) {
   const ink = inkFor(client?.color);
   const isNew = letter.status === "new";
   return (
@@ -58,6 +60,7 @@ function Letter({ letter, client }) {
           ? <button type="button" style={btnLine} onClick={() => setStatus(letter.id, "archived")}>Archive</button>
           : <button type="button" style={btnLine} onClick={() => setStatus(letter.id, "read")}>Unarchive</button>}
       </div>
+      <EditorsReply letter={letter} projects={projects} />
     </article>
   );
 }
@@ -65,6 +68,7 @@ function Letter({ letter, client }) {
 export default function Letters({ onOpenLongBoxes }) {
   const letters = useLive(() => query(collection(db, "submissions"), orderBy("createdAt", "desc")), []);
   const clients = useLive(() => query(collection(db, "clients"), orderBy("createdAt", "asc")), []);
+  const projects = useLive(() => query(collection(db, "projects"), orderBy("createdAt", "asc")), []);
   const [view, setView]         = useState("new");
   const [clientId, setClientId] = useState("all");
 
@@ -112,7 +116,10 @@ export default function Letters({ onOpenLongBoxes }) {
       )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {shown.map(l => <Letter key={l.id} letter={l} client={byId[l.clientId]} />)}
+        {shown.map(l => (
+          <Letter key={l.id} letter={l} client={byId[l.clientId]}
+            projects={(projects || []).filter(p => p.clientId === l.clientId).sort((a, b) => (a.issueNo || 0) - (b.issueNo || 0))} />
+        ))}
       </div>
     </div>
   );

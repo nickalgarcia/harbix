@@ -13,6 +13,7 @@ import { db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, h2, input, btnInk, btnLine } from "./ui";
 import { STAGES, stageIndex, COVER_INKS, inkFor, newLinkToken, clientLinkURL } from "./catalog";
+import PanelList from "./PanelList";
 
 // ── Data ──────────────────────────────────────────────────────
 // Run a Firestore write; on failure, log it and tell the owner.
@@ -285,6 +286,7 @@ export default function LongBoxes() {
               {mine.map(p => <IssueCover key={p.id} project={p} ink={inkFor(selected.color)} />)}
               <NewIssueForm key={selected.id} client={selected} nextNo={nextNo} />
             </div>
+            <PanelList clientId={selected.id} projects={mine} />
           </section>
         )}
       </div>

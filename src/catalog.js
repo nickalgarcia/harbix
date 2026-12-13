@@ -35,3 +35,23 @@ export function newLinkToken() {
 }
 
 export const clientLinkURL = (token) => `${window.location.origin}/c/${token}`;
+
+// Panels (tasks). Keys must match firestore.rules and api/_lib/draftPanels.js.
+export const PANEL_TYPES = [
+  { key: "change",   label: "Change" },
+  { key: "bug",      label: "Bug" },
+  { key: "content",  label: "Content" },
+  { key: "question", label: "Question" },
+];
+export const URGENCY = [
+  { key: "low",    label: "Low" },
+  { key: "normal", label: "Normal" },
+  { key: "urgent", label: "Urgent" },
+];
+export const PANEL_STATUS = [
+  { key: "todo",    label: "To do" },
+  { key: "doing",   label: "In progress" },
+  { key: "blocked", label: "Blocked" },
+  { key: "done",    label: "Done" },
+];
+export const labelFor = (list, key) => list.find(x => x.key === key)?.label || key;

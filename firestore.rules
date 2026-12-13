@@ -4,7 +4,8 @@ rules_version = '2';
 //
 // Only the owner can read or change anything. Client-facing pages go
 // through the serverless API (Admin SDK), never straight to Firestore.
-// Legacy `tickets` documents fall under the owner-only catch-all.
+// Anything not matched below is denied, for the owner too. Don't add an
+// owner catch-all: rules are OR'ed, so it would switch off every check here.
 //
 // The owner email below must match VITE_OWNER_EMAIL / OWNER_EMAIL and the
 // copy in storage.rules. Keep it lowercase.
@@ -23,9 +24,27 @@ service cloud.firestore {
     // the Admin SDK after checking the client's link token.
     match /submissions/{letterId} {
       allow read, delete: if isOwner();
+      // The owner may change the status and the AI drafts ("ai"), nothing else.
       allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "ai", "updatedAt"])
         && request.resource.data.status in ["new", "read", "archived"];
       allow create: if false;
+    }
+
+    // ── Panels (tasks) ──────────────────────────────────────
+    // Created when the owner accepts a draft on the Letters page.
+    match /panels/{panelId} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.clientId is string
+        && (request.resource.data.projectId == null || request.resource.data.projectId is string)
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.type in ["change", "bug", "content", "question"]
+        && request.resource.data.urgency in ["low", "normal", "urgent"]
+        && request.resource.data.status in ["todo", "doing", "blocked", "done"]
+        && request.resource.data.visibleToClient is bool;
     }
 
     // ── Clients ("long boxes") ──────────────────────────────
@@ -52,8 +71,8 @@ service cloud.firestore {
         && request.resource.data.stage in ["script", "pencils", "inks", "colors", "letters", "onstands"];
     }
 
-    // ── Everything else: owner only ─────────────────────────
-    match /{document=**} {
+    // ── Legacy Harbix tickets: owner only ───────────────────
+    match /tickets/{document=**} {
       allow read, write: if isOwner();
     }
   }

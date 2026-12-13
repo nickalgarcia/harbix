@@ -1,0 +1,223 @@
+// src/EditorsReply.jsx
+// "Editor's reply": the AI-drafted panels under a letter. Each draft can be
+// accepted (becomes a panel in its issue), edited first, or dismissed.
+// New panels start hidden from the client (visibleToClient: false).
+
+import { useEffect, useState } from "react";
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { Check, Pencil, X, Sparkles } from "lucide-react";
+import { auth, db } from "./firebase";
+import { B, FONT } from "./theme";
+import { label, input, btnInk, btnLine, btnBrand } from "./ui";
+import { PANEL_TYPES, URGENCY, labelFor } from "./catalog";
+
+// Drafting is capped at 60s on the server, so a letter still pending after
+// this long was cut off. Offer a retry instead of waiting forever.
+const STALE_MS = 2 * 60 * 1000;
+
+const small = { minHeight: 36, padding: "0 12px", fontSize: 12 };
+
+function tag(bg, fg, border = bg) {
+  return { fontFamily: FONT.lettering, fontWeight: 700, fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase",
+    padding: "2px 7px", background: bg, color: fg, border: `1.5px solid ${border}`, borderRadius: 2, whiteSpace: "nowrap" };
+}
+
+function issueName(projects, id) {
+  const p = projects.find(x => x.id === id);
+  return p ? `#${p.issueNo} ${p.name}` : "No issue";
+}
+
+// Change one pending draft, plus any extra writes, all or nothing. Reads the
+// letter fresh: a redraft or another tab may have changed it since render.
+// Once no drafts are pending and at least one was accepted, the letter is read.
+function commitDraft(letter, draftId, change, extra) {
+  const ref = doc(db, "submissions", letter.id);
+  return runTransaction(db, async tx => {
+    const fresh   = (await tx.get(ref)).data();
+    const current = fresh?.ai?.drafts?.find(d => d.id === draftId);
+    if (current?.state !== "pending") {
+      throw Object.assign(new Error("draft is no longer pending"), { code: "draft-changed" });
+    }
+    const drafts = fresh.ai.drafts.map(d => d.id === draftId ? { ...d, ...change(current) } : d);
+    const update = { "ai.drafts": drafts, updatedAt: serverTimestamp() };
+    const settled = !drafts.some(d => d.state === "pending") && drafts.some(d => d.state === "accepted");
+    if (settled && fresh.status === "new") update.status = "read";
+    tx.update(ref, update);
+    if (extra) extra(tx);
+  });
+}
+
+const dismiss = (letter, draft) => commitDraft(letter, draft.id, () => ({ state: "dismissed" }));
+
+// The panel id comes from the letter and draft, so one draft can only ever
+// make one panel. aiTitle keeps Claude's wording so a redraft can match it.
+function accept(letter, draft) {
+  const panelRef = doc(db, "panels", `${letter.id}_${draft.id}`);
+  return commitDraft(letter, draft.id, current => ({ ...draft, aiTitle: current.title, state: "accepted", panelId: panelRef.id }), tx => {
+    tx.set(panelRef, {
+      clientId:        letter.clientId,
+      projectId:       draft.projectId || null,
+      title:           draft.title,
+      details:         draft.details || "",
+      type:            draft.type,
+      urgency:         draft.urgency,
+      status:          "todo",
+      visibleToClient: false,
+      sourceLetterId:  letter.id,
+      createdAt:       serverTimestamp(),
+      updatedAt:       serverTimestamp(),
+    });
+  });
+}
+
+async function requestDrafts(letterId) {
+  const token = await auth.currentUser?.getIdToken();
+  const res = await fetch("/api/draft-panels", {
+    method:  "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body:    JSON.stringify({ letterId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `http_${res.status}`);
+  return data;
+}
+
+function DraftEditor({ draft, projects, busy, onSave, onCancel }) {
+  const [d, setD] = useState(draft);
+  const set = (k) => (e) => setD({ ...d, [k]: e.target.value });
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <input aria-label="Panel title" value={d.title} onChange={set("title")} maxLength={80} style={input} />
+      <textarea aria-label="Details" value={d.details} onChange={set("details")} maxLength={300} rows={2} style={{ ...input, resize: "vertical" }} />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <select aria-label="Type" value={d.type} onChange={set("type")} style={{ ...input, width: "auto" }}>
+          {PANEL_TYPES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select>
+        <select aria-label="Urgency" value={d.urgency} onChange={set("urgency")} style={{ ...input, width: "auto" }}>
+          {URGENCY.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select>
+        <select aria-label="Issue" value={d.projectId || ""} onChange={e => setD({ ...d, projectId: e.target.value || null })} style={{ ...input, width: "auto", minWidth: 160 }}>
+          <option value="">No issue</option>
+          {projects.map(p => <option key={p.id} value={p.id}>#{p.issueNo} {p.name}</option>)}
+        </select>
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" style={{ ...btnBrand, ...small }} disabled={busy || !d.title.trim()} onClick={() => onSave({ ...d, title: d.title.trim(), details: d.details.trim() })}><Check size={14} />Save and accept</button>
+        <button type="button" disabled={busy} style={{ ...btnLine, ...small }} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function Draft({ letter, draft, projects }) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy]       = useState(false);
+
+  const run = async (what, fn) => {
+    setBusy(true);
+    try { await fn(); }
+    catch (e) {
+      console.error(`${what} failed:`, e);
+      window.alert(e.code === "draft-changed" ? "This draft was already handled or replaced. The list will show the latest." : `Couldn't ${what}. Try again.`);
+    }
+    finally { setBusy(false); }
+  };
+
+  if (draft.state === "accepted") {
+    return (
+      <li style={{ display: "flex", gap: 8, alignItems: "center", color: B.textSub, fontSize: 14 }}>
+        <Check size={15} color={B.accent} aria-hidden="true" />
+        <span><strong style={{ color: B.text }}>{draft.title}</strong> added to {issueName(projects, draft.projectId)}</span>
+      </li>
+    );
+  }
+
+  return (
+    <li style={{ background: B.white, border: `1.5px solid ${B.text}`, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, opacity: busy ? 0.6 : 1 }}>
+      {editing ? (
+        <DraftEditor draft={draft} projects={projects} busy={busy} onCancel={() => setEditing(false)}
+          onSave={(next) => run("accept the panel", async () => { await accept(letter, next); setEditing(false); })} />
+      ) : (
+        <>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={tag(B.newsprint, B.text, B.border)}>{labelFor(PANEL_TYPES, draft.type)}</span>
+            {draft.urgency !== "normal" && (
+              <span style={draft.urgency === "urgent" ? tag(B.red, B.white) : tag("transparent", B.textSub, B.border)}>{labelFor(URGENCY, draft.urgency)}</span>
+            )}
+            <span style={{ ...label, fontSize: 11 }}>{issueName(projects, draft.projectId)}</span>
+          </div>
+          <div style={{ fontWeight: 800, fontSize: 16 }}>{draft.title}</div>
+          {draft.details && <div style={{ fontSize: 14, color: B.textSub, lineHeight: 1.45 }}>{draft.details}</div>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" disabled={busy} style={{ ...btnBrand, ...small }} onClick={() => run("accept the panel", () => accept(letter, draft))}><Check size={14} />Accept</button>
+            <button type="button" disabled={busy} style={{ ...btnLine, ...small }} onClick={() => setEditing(true)}><Pencil size={13} />Edit</button>
+            <button type="button" disabled={busy} style={{ ...btnLine, ...small }} onClick={() => run("dismiss the draft", () => dismiss(letter, draft))}><X size={14} />Dismiss</button>
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
+// True once a pending letter has waited longer than drafting can take.
+function useStalePending(letter) {
+  const since = letter.ai?.status === "pending" ? (letter.ai.at ?? letter.createdAt)?.toMillis?.() : undefined;
+  const [staleSince, setStaleSince] = useState(null);
+  useEffect(() => {
+    if (since === undefined) return;
+    const timer = setTimeout(() => setStaleSince(since), Math.max(0, since + STALE_MS - Date.now()));
+    return () => clearTimeout(timer);
+  }, [since]);
+  return since !== undefined && staleSince === since;
+}
+
+export default function EditorsReply({ letter, projects }) {
+  const [asking, setAsking] = useState(false);
+  const [error, setError]   = useState(null);
+  const [nothingNew, setNothingNew] = useState(false);
+  const stale   = useStalePending(letter);
+  const ai      = letter.ai;
+  const drafts  = ai?.drafts || [];
+  const visible = drafts.filter(d => d.state !== "dismissed");
+  const dismissed = drafts.length - visible.length;
+  const pending = asking || (ai?.status === "pending" && !stale);
+
+  const draftNow = async () => {
+    setAsking(true); setError(null); setNothingNew(false);
+    try {
+      const { status, count } = await requestDrafts(letter.id);
+      setNothingNew(status === "ready" && count === 0);
+    }
+    catch (e) {
+      console.error("Draft panels failed:", e);
+      setError(e.message === "ai_off" ? "AI drafting is off. Add ANTHROPIC_API_KEY to turn it on." : "Couldn't draft panels. Try again.");
+    } finally { setAsking(false); }
+  };
+
+  let note = null;
+  if (pending) note = "Drafting panels…";
+  else if (error) note = error;
+  else if (stale) note = "Drafting didn't finish.";
+  else if (ai?.status === "failed") note = "Couldn't draft panels for this one.";
+  else if (ai?.status === "off") note = "AI drafting is off.";
+  else if (ai?.status === "ready" && visible.length === 0) note = dismissed ? `${dismissed} dismissed.` : "Nothing to do in this one.";
+  else if (nothingNew && visible.every(d => d.state !== "pending")) note = "Nothing new to add.";
+
+  const showButton = !pending && (!ai || ai.status !== "ready" || visible.every(d => d.state !== "pending"));
+  const buttonText = ai?.status === "ready" ? "Draft again" : ai?.status === "failed" || stale || error ? "Try again" : "Draft panels";
+
+  return (
+    <section aria-label="Editor's reply" style={{ background: B.newsprint, borderTop: `1px solid ${B.border}`, margin: "4px -20px -16px", padding: "12px 20px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ ...label, color: B.text, display: "inline-flex", alignItems: "center", gap: 6 }}><Sparkles size={13} aria-hidden="true" />Editor's reply</span>
+        {showButton && <button type="button" style={{ ...btnInk, ...small }} onClick={draftNow}>{buttonText}</button>}
+      </div>
+      {note && <div role={error ? "alert" : undefined} style={{ fontSize: 14, color: error || ai?.status === "failed" ? B.redText : B.textSub }}>{note}</div>}
+      {visible.length > 0 && (
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          {visible.map(d => <Draft key={d.id} letter={letter} draft={d} projects={projects} />)}
+        </ul>
+      )}
+    </section>
+  );
+}

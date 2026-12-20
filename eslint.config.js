@@ -19,8 +19,8 @@ export default defineConfig([
     },
   },
   {
-    // Vercel serverless functions and scripts run on Node
-    files: ['api/**/*.js', 'script/**/*.{js,mjs}'],
+    // Vercel serverless functions, scripts and the Vite config run on Node
+    files: ['api/**/*.js', 'script/**/*.{js,mjs}', 'vite.config.js'],
     languageOptions: { globals: globals.node },
   },
 ])

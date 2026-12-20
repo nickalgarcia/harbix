@@ -52,8 +52,10 @@ stand and has a "Send an update" form. The page talks only to the API:
 | `POST /api/submit` | Saves an update as a letter (honeypot + rate limit), then drafts panels in the background |
 | `POST /api/draft-panels` | Owner only. Drafts (or redrafts) panels for one letter: the "Draft panels" button |
 
-The API needs the Firebase Admin env vars. To run it locally, use `vercel dev`
-instead of `npm run dev` (Vite alone doesn't serve `/api`).
+The API needs the Firebase Admin env vars. Vite doesn't run `api/`, so
+`npm run dev` sends `/api` requests to the live site (https://harbix.vercel.app).
+Set `API_PROXY` to use another deployment. Previews won't work, because
+they're behind Vercel's login.
 
 ## Security rules
 

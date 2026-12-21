@@ -195,8 +195,8 @@ function NewIssueForm({ client, nextNo }) {
 function ClientHeader({ client, ink, tabs, tab, onTab, switcher }) {
   const archived = client.active === false;
   return (
-    <div style={{ position: "sticky", top: 0, zIndex: 20, margin: "0 -20px", background: ink.light, borderTop: `8px solid ${ink.hex}`, borderBottom: `3px solid ${B.text}` }}>
-      <div style={{ padding: "14px 20px 0", display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ position: "sticky", top: 0, zIndex: 20, margin: "0 calc(-1 * var(--pl-gutter))", background: ink.light, borderTop: `8px solid ${ink.hex}`, borderBottom: `3px solid ${B.text}` }}>
+      <div style={{ padding: "14px var(--pl-gutter) 0", display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           {/* A tiny spine in the client's ink, like the label end of a long box. */}
           <span aria-hidden="true" style={{ width: 18, alignSelf: "stretch", minHeight: 44, background: ink.hex, border: `2.5px solid ${B.text}`, boxShadow: `3px 3px 0 ${B.text}` }} />

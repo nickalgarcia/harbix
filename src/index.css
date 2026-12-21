@@ -5,6 +5,11 @@
 
 * { box-sizing: border-box; }
 
+/* Side padding for the dashboard, which runs the full width of the window. */
+:root { --pl-gutter: 16px; }
+@media (min-width: 760px)  { :root { --pl-gutter: 28px; } }
+@media (min-width: 1440px) { :root { --pl-gutter: 40px; } }
+
 html, body, #root {
   margin: 0;
   padding: 0;

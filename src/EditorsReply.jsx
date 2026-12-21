@@ -1,7 +1,8 @@
 // src/EditorsReply.jsx
 // "Editor's reply": the AI-drafted panels under a letter. Each draft can be
 // accepted (becomes a panel in its issue), edited first, or dismissed.
-// New panels start hidden from the client (visibleToClient: false).
+// Panels made from a letter show on the client's page by default (see
+// shownToClient in catalog.js); the drawer's "Show to client" switch can hide one.
 
 import { useEffect, useState } from "react";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";

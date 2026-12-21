@@ -61,8 +61,8 @@ export default function Dashboard({ owner, onLogout }) {
 
   return (
     <div style={{ minHeight: "100vh", background: B.offWhite, color: B.text, fontFamily: FONT.body }}>
-      <header style={{ background: B.text, padding: "0 16px" }}>
-        <div style={{ maxWidth: 1280, margin: "0 auto", minHeight: 60, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+      <header style={{ background: B.text, padding: "0 var(--pl-gutter)" }}>
+        <div style={{ minHeight: 60, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <button type="button" onClick={() => landing && go({ clientId: landing, tab: "panels", issue: null, panel: null })} aria-label="Phaseline home"
             style={{ background: "none", border: 0, padding: 0, minHeight: 44, cursor: "pointer" }}>
             <PhaselineLogo dark size="sm" />
@@ -81,7 +81,7 @@ export default function Dashboard({ owner, onLogout }) {
         </div>
       </header>
 
-      <main style={{ maxWidth: 1280, margin: "0 auto", padding: "0 20px 64px" }}>
+      <main style={{ padding: "0 var(--pl-gutter) 64px" }}>
         <LongBoxes clients={clients} projects={projects} letters={letters} unreadByClient={unreadByClient}
           boxesError={clientsError || projectsError} lettersError={lettersError}
           route={route} go={go} onSelect={selectClient} onOpenLetter={openLetter} focus={focus} />

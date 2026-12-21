@@ -84,3 +84,19 @@ export const issueLabel = (projects, id) => {
   const p = projects.find(x => x.id === id);
   return p ? `#${p.issueNo} ${p.name}` : "No issue";
 };
+
+// Whether the client sees a panel on their page. Letter panels show by
+// default, hand-made ones don't; once the owner flips "Show to client",
+// that choice wins. Keep in step with shownToClient in api/_lib/clientLink.js.
+export function shownToClient(panel) {
+  if (panel.visibilitySetAt) return panel.visibleToClient === true;
+  return panel.visibleToClient === true || !!panel.sourceLetterId;
+}
+
+// What the client reads for each status on their page.
+export const CLIENT_STATUS = {
+  todo:    "Up next",
+  doing:   "In progress",
+  blocked: "On hold",
+  done:    "Done",
+};

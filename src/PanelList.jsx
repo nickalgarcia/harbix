@@ -6,12 +6,12 @@
 
 import { useState } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { Plus, MessageSquare, Mail } from "lucide-react";
+import { Plus, MessageSquare, Mail, Eye } from "lucide-react";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, input, btnInk, btnLine } from "./ui";
 import SectionHead from "./SectionHead";
-import { PANEL_TYPES, PANEL_STATUS, URGENCY, labelFor, issueLabel } from "./catalog";
+import { PANEL_TYPES, PANEL_STATUS, URGENCY, labelFor, issueLabel, shownToClient } from "./catalog";
 
 const URG = { urgent: 0, normal: 1, low: 2 };
 const millis = (t) => t?.toMillis?.() ?? 0;
@@ -125,6 +125,7 @@ function PanelCard({ panel, projects, showIssue, ink, onOpen }) {
           {showIssue && <span>{issueLabel(projects, panel.projectId)}</span>}
           {notes > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }} aria-label={`${notes} ${notes === 1 ? "note" : "notes"}`}><MessageSquare size={12} aria-hidden="true" />{notes}</span>}
           {panel.sourceLetterId && <Mail size={12} aria-label="From a letter" />}
+          {shownToClient(panel) && <span style={{ display: "inline-flex", alignItems: "center", gap: 3, color: B.accent }}><Eye size={12} aria-hidden="true" />Client sees</span>}
         </span>
       </button>
     </li>

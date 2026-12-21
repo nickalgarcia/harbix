@@ -10,14 +10,14 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { collection, doc, getDocs, increment, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
-import { X, Mail, Trash2, Pencil, Check } from "lucide-react";
+import { X, Mail, Trash2, Pencil, Check, Eye, EyeOff } from "lucide-react";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, input, btnInk, btnLine, btnBrand } from "./ui";
 import { useNotes } from "./data";
 import { useLeaveGuard } from "./route";
 import { timeAgo } from "./time";
-import { PANEL_TYPES, PANEL_STATUS, URGENCY, NOTE_SOURCES, labelFor, issueLabel, todayISO, formatDay } from "./catalog";
+import { PANEL_TYPES, PANEL_STATUS, URGENCY, NOTE_SOURCES, CLIENT_STATUS, labelFor, issueLabel, todayISO, formatDay, shownToClient } from "./catalog";
 
 const small = { minHeight: 36, padding: "0 12px", fontSize: 12 };
 
@@ -40,7 +40,9 @@ const editable = (p) => ({ title: p.title || "", details: p.details || "", type:
 // ── Status: one tap, saved right away ─────────────────────────
 function StatusPicker({ panel }) {
   const setStatus = (status) => status !== panel.status && tryWrite("change the status", () =>
-    updateDoc(doc(db, "panels", panel.id), { status, updatedAt: serverTimestamp() }));
+    // doneAt is the "Finished" date on the client's page. updatedAt can't be:
+    // notes and edits bump it long after the work is done.
+    updateDoc(doc(db, "panels", panel.id), { status, doneAt: status === "done" ? serverTimestamp() : null, updatedAt: serverTimestamp() }));
   return (
     <div role="radiogroup" aria-label="Status" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", border: `2px solid ${B.text}`, borderRadius: 3 }}>
       {PANEL_STATUS.map((s, i) => {
@@ -52,6 +54,30 @@ function StatusPicker({ panel }) {
               fontFamily: FONT.lettering, fontWeight: 700, fontSize: 13, letterSpacing: "0.06em", textTransform: "uppercase", padding: "0 4px" }}>{s.label}</button>
         );
       })}
+    </div>
+  );
+}
+
+// ── Show to client ────────────────────────────────────────────
+// Whether this panel's title and status appear on the client's page.
+// Notes and the description never do.
+function ClientVisibility({ panel, client }) {
+  const on = shownToClient(panel);
+  const flip = () => tryWrite(on ? "hide the panel from the client" : "show the panel to the client", () =>
+    updateDoc(doc(db, "panels", panel.id), { visibleToClient: !on, visibilitySetAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, background: on ? B.accentLight : B.white, border: `1.5px solid ${on ? B.accent : B.border}`, padding: "10px 12px" }}>
+      {on ? <Eye size={18} color={B.accent} aria-hidden="true" /> : <EyeOff size={18} color={B.textSub} aria-hidden="true" />}
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontWeight: 700, fontSize: 14 }}>{on ? `${client.name} sees this` : `Hidden from ${client.name}`}</span>
+        <span style={{ fontSize: 13, color: B.textSub, lineHeight: 1.4 }}>
+          {on ? <>Their page shows the title and “{CLIENT_STATUS[panel.status] || CLIENT_STATUS.todo}”. Never the notes or description.</> : "Only you can see it. Turn it on to add it to their status list."}
+        </span>
+      </div>
+      <button type="button" role="switch" aria-checked={on} aria-label="Show to client" onClick={flip}
+        style={{ position: "relative", width: 52, height: 30, flexShrink: 0, borderRadius: 15, border: `2px solid ${B.text}`, background: on ? B.accent : B.white, cursor: "pointer", padding: 0 }}>
+        <span aria-hidden="true" style={{ position: "absolute", top: 3, left: on ? 25 : 3, width: 20, height: 20, borderRadius: "50%", background: on ? B.white : B.text, transition: "left 0.15s ease" }} />
+      </button>
     </div>
   );
 }
@@ -275,6 +301,7 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
 
         <div style={{ padding: "18px 20px 32px", display: "flex", flexDirection: "column", gap: 22 }}>
           <StatusPicker panel={panel} />
+          <ClientVisibility panel={panel} client={client} />
 
           <form onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>

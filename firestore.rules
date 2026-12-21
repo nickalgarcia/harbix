@@ -32,19 +32,59 @@ service cloud.firestore {
     }
 
     // ── Panels (tasks) ──────────────────────────────────────
-    // Created when the owner accepts a draft on the Letters page.
+    // Created when the owner accepts a draft on a letter, or by hand with
+    // "New panel". Edited in the panel drawer.
+    function validPanel() {
+      let d = request.resource.data;
+      return d.clientId is string
+        && (d.projectId == null || d.projectId is string)
+        && d.title is string
+        && d.title.size() > 0
+        && d.title.size() <= 120
+        && (!("details" in d) || (d.details is string && d.details.size() <= 2000))
+        && d.type in ["change", "bug", "content", "question"]
+        && d.urgency in ["low", "normal", "urgent"]
+        && d.status in ["todo", "doing", "blocked", "done"]
+        && d.visibleToClient is bool
+        && (!("noteCount" in d) || d.noteCount is int);
+    }
+    // A panel can only sit under one of its own client's issues, so moving
+    // it to an issue can never move it into another client's box.
+    function issueIsClients() {
+      let d = request.resource.data;
+      return d.projectId == null
+        || get(/databases/$(database)/documents/projects/$(d.projectId)).data.clientId == d.clientId;
+    }
+
     match /panels/{panelId} {
       allow read, delete: if isOwner();
-      allow create, update: if isOwner()
-        && request.resource.data.clientId is string
-        && (request.resource.data.projectId == null || request.resource.data.projectId is string)
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.title.size() <= 120
-        && request.resource.data.type in ["change", "bug", "content", "question"]
-        && request.resource.data.urgency in ["low", "normal", "urgent"]
-        && request.resource.data.status in ["todo", "doing", "blocked", "done"]
-        && request.resource.data.visibleToClient is bool;
+      allow create: if isOwner() && validPanel() && issueIsClients();
+      // A panel never changes client. The issue is checked again only when
+      // it changes, so a status tap doesn't cost an extra read.
+      allow update: if isOwner() && validPanel()
+        && request.resource.data.clientId == resource.data.clientId
+        && (request.resource.data.get("projectId", null) == resource.data.get("projectId", null) || issueIsClients());
+
+      // ── Notes on a panel (the activity log) ───────────────
+      // Owner only, like everything else. Only these fields, and the
+      // panel has to exist.
+      function validNote() {
+        let d = request.resource.data;
+        return d.body is string
+          && d.body.size() > 0
+          && d.body.size() <= 4000
+          && d.source in ["email", "text", "call", "letter", "note"]
+          && d.date is string
+          && d.date.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+      }
+      match /notes/{noteId} {
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && validNote()
+          && request.resource.data.keys().hasOnly(["body", "source", "date", "createdAt", "updatedAt"])
+          && exists(/databases/$(database)/documents/panels/$(panelId));
+        allow update: if isOwner() && validNote()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["body", "source", "date", "updatedAt"]);
+      }
     }
 
     // ── Clients ("long boxes") ──────────────────────────────

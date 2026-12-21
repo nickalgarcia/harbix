@@ -53,7 +53,7 @@ export default function MailTray({ letters, clients, error, onOpen }) {
         // tabIndex -1: a click on the tray's own text keeps focus inside it,
         // so onBlur above doesn't close it.
         <section id={panelId} aria-label="New mail" tabIndex={-1}
-          style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 20, width: "min(380px, calc(100vw - 24px))", maxHeight: "70vh", overflowY: "auto",
+          style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 40, width: "min(380px, calc(100vw - 24px))", maxHeight: "70vh", overflowY: "auto",
             background: B.white, color: B.text, border: `3px solid ${B.text}`, boxShadow: `6px 6px 0 rgba(0,0,0,0.25)`, fontFamily: FONT.body, outline: "none" }}>
           <div style={{ padding: "12px 14px", borderBottom: `2px solid ${B.text}`, display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
             <span style={{ fontFamily: FONT.display, fontSize: 18 }}>New mail</span>

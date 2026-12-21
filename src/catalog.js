@@ -55,3 +55,32 @@ export const PANEL_STATUS = [
   { key: "done",    label: "Done" },
 ];
 export const labelFor = (list, key) => list.find(x => x.key === key)?.label || key;
+
+// Where a note on a panel came from. Keys must match firestore.rules.
+export const NOTE_SOURCES = [
+  { key: "email",  label: "Email" },
+  { key: "text",   label: "Text" },
+  { key: "call",   label: "Call" },
+  { key: "letter", label: "Letter" },
+  { key: "note",   label: "My note" },
+];
+
+// Today as YYYY-MM-DD in the owner's own time zone (what a date input shows).
+export function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// "Dec 20" (or "Dec 20, 2025" when it isn't this year) for a YYYY-MM-DD date.
+export function formatDay(iso) {
+  const [y, m, d] = (iso || "").split("-").map(Number);
+  if (!y) return "";
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(y !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+}
+
+// "#1 New Website", or "No issue" when the panel isn't under one of these.
+export const issueLabel = (projects, id) => {
+  const p = projects.find(x => x.id === id);
+  return p ? `#${p.issueNo} ${p.name}` : "No issue";
+};

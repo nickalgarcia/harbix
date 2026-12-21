@@ -1,11 +1,12 @@
 // src/Dashboard.jsx
-// The owner's dashboard shell: header with the New mail tray, and the long
-// boxes (clients) as the one main view. Each client's letters live inside
-// their box; the tray catches new ones from every client.
+// The owner's dashboard shell: header with the New mail tray, and one
+// client's long box at a time. Which client (and tab) is open lives in the
+// URL; the tray catches new letters from every client.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { B, FONT, PhaselineLogo, Avatar } from "./theme";
 import { useCollection, isUnread } from "./data";
+import { useRoute } from "./route";
 import LongBoxes from "./LongBoxes";
 import MailTray from "./MailTray";
 
@@ -28,35 +29,41 @@ export default function Dashboard({ owner, onLogout }) {
   }, [unread]);
 
   // The box to open on landing or from the logo: the first active client
-  // with new mail, else the first client.
-  const landingId = () =>
-    ((clients || []).find(c => c.active !== false && unreadByClient[c.id]) || clients?.[0])?.id ?? null;
+  // with new mail, else the first active client, else the first.
+  // null until clients and letters are both in.
+  const landing = useMemo(() => {
+    if (unread === null || clients === null) return null;
+    return (clients.find(c => c.active !== false && unreadByClient[c.id])
+      || clients.find(c => c.active !== false) || clients[0])?.id ?? null;
+  }, [clients, unread, unreadByClient]);
 
-  const [selectedId, setSelectedId] = useState(null);
-  // Choose the landing box once, as soon as clients and letters are both in.
-  // After that the open box only changes when the owner picks one, so marking
-  // mail read never moves the page. Set during render, not in an effect, so
-  // the first box drawn is already the right one.
-  const [landed, setLanded] = useState(false);
-  if (!landed && unread !== null) {
-    setLanded(true);
-    setSelectedId(landingId());
-  }
-  // A letter opened from the tray. `n` changes on every click, so opening the
-  // same letter twice still scrolls to it.
+  // The open client lives in the URL (/box/<id>/<tab>), so a refresh or a
+  // saved link opens the same one. At "/" pick the landing box once clients
+  // and letters are both in, and put it in the URL without a history entry.
+  const [route, go] = useRoute();
+  useEffect(() => {
+    if (!route.clientId && landing) go({ clientId: landing }, { replace: true });
+  }, [route.clientId, landing, go]);
+
+  // A letter opened from the tray or from a panel. `n` changes on every
+  // click, so opening the same letter twice still scrolls to it.
   const [focus, setFocus] = useState({ id: null, n: 0 });
+  // Leaving the Letters tab (a tab click or Back) lets go of the letter, so
+  // coming back later doesn't jump to it again. Set during render so the
+  // Letters tab never mounts with a stale focus.
+  if (route.tab !== "letters" && focus.id) setFocus(f => ({ id: null, n: f.n }));
 
   const openLetter = (clientId, letterId) => {
-    setSelectedId(clientId);
+    go({ clientId, tab: "letters", issue: null, panel: null });
     setFocus(f => ({ id: letterId, n: f.n + 1 }));
   };
-  const selectClient = (id) => { setSelectedId(id); setFocus(f => ({ id: null, n: f.n })); };
+  const selectClient = (id) => { go({ clientId: id }); setFocus(f => ({ id: null, n: f.n })); };
 
   return (
     <div style={{ minHeight: "100vh", background: B.offWhite, color: B.text, fontFamily: FONT.body }}>
       <header style={{ background: B.text, padding: "0 16px" }}>
         <div style={{ maxWidth: 1280, margin: "0 auto", minHeight: 60, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => selectClient(landingId())} aria-label="Phaseline home"
+          <button type="button" onClick={() => landing && go({ clientId: landing, tab: "panels", issue: null, panel: null })} aria-label="Phaseline home"
             style={{ background: "none", border: 0, padding: 0, minHeight: 44, cursor: "pointer" }}>
             <PhaselineLogo dark size="sm" />
           </button>
@@ -74,10 +81,10 @@ export default function Dashboard({ owner, onLogout }) {
         </div>
       </header>
 
-      <main style={{ maxWidth: 1280, margin: "0 auto", padding: "28px 20px 64px" }}>
+      <main style={{ maxWidth: 1280, margin: "0 auto", padding: "0 20px 64px" }}>
         <LongBoxes clients={clients} projects={projects} letters={letters} unreadByClient={unreadByClient}
           boxesError={clientsError || projectsError} lettersError={lettersError}
-          selectedId={selectedId} onSelect={selectClient} focus={focus} />
+          route={route} go={go} onSelect={selectClient} onOpenLetter={openLetter} focus={focus} />
       </main>
 
       <footer style={{ textAlign: "center", padding: "0 0 28px", fontFamily: FONT.lettering, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", color: B.muted }}>

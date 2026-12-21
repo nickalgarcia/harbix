@@ -64,6 +64,7 @@ function accept(letter, draft) {
       status:          "todo",
       visibleToClient: false,
       sourceLetterId:  letter.id,
+      noteCount:       0,
       createdAt:       serverTimestamp(),
       updatedAt:       serverTimestamp(),
     });
@@ -109,7 +110,7 @@ function DraftEditor({ draft, projects, busy, onSave, onCancel }) {
   );
 }
 
-function Draft({ letter, draft, projects }) {
+function Draft({ letter, draft, projects, onOpenPanel }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy]       = useState(false);
 
@@ -127,7 +128,13 @@ function Draft({ letter, draft, projects }) {
     return (
       <li style={{ display: "flex", gap: 8, alignItems: "center", color: B.textSub, fontSize: 14 }}>
         <Check size={15} color={B.accent} aria-hidden="true" />
-        <span><strong style={{ color: B.text }}>{draft.title}</strong> added to {issueName(projects, draft.projectId)}</span>
+        <span>
+          {draft.panelId && onOpenPanel
+            ? <button type="button" onClick={() => onOpenPanel(draft.panelId)} title="Open panel"
+                style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit", fontWeight: 800, color: B.text, textDecoration: "underline", textUnderlineOffset: 3, textAlign: "left" }}>{draft.title}</button>
+            : <strong style={{ color: B.text }}>{draft.title}</strong>}
+          {" "}added to {issueName(projects, draft.projectId)}
+        </span>
       </li>
     );
   }
@@ -171,7 +178,7 @@ function useStalePending(letter) {
   return since !== undefined && staleSince === since;
 }
 
-export default function EditorsReply({ letter, projects }) {
+export default function EditorsReply({ letter, projects, onOpenPanel }) {
   const [asking, setAsking] = useState(false);
   const [error, setError]   = useState(null);
   const [nothingNew, setNothingNew] = useState(false);
@@ -215,7 +222,7 @@ export default function EditorsReply({ letter, projects }) {
       {note && <div role={error ? "alert" : undefined} style={{ fontSize: 14, color: error || ai?.status === "failed" ? B.redText : B.textSub }}>{note}</div>}
       {visible.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-          {visible.map(d => <Draft key={d.id} letter={letter} draft={d} projects={projects} />)}
+          {visible.map(d => <Draft key={d.id} letter={letter} draft={d} projects={projects} onOpenPanel={onOpenPanel} />)}
         </ul>
       )}
     </section>

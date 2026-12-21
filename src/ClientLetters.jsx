@@ -1,10 +1,13 @@
 // src/ClientLetters.jsx
-// A client's Letters page: the updates they sent through their private link,
-// shown inside their long box, newest first. Under each letter, the
-// "Editor's reply" shows AI-drafted panels to accept, edit or dismiss.
-// Letters from every client are triaged in the header's New mail tray.
+// A client's Letters tab: the updates they sent through their private link,
+// newest first. Letters that still need you (unread, or drafts waiting) show
+// in full with the "Editor's reply" (AI-drafted panels to accept, edit or
+// dismiss). Handled letters fold into one line each under Earlier mail, and
+// archived ones into their own fold. Letters from every client are triaged
+// in the header's New mail tray.
 
 import { useEffect, useState } from "react";
+import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
@@ -14,12 +17,15 @@ import { isUnread } from "./data";
 import EditorsReply from "./EditorsReply";
 import SectionHead from "./SectionHead";
 
-const VIEWS = [
-  { key: "new",      label: "New" },
-  { key: "read",     label: "Read" },
-  { key: "archived", label: "Archived" },
-  { key: "all",      label: "All" },
-];
+// A letter needs you while it's unread or has drafts waiting for an answer.
+// Everything else is handled and folds into one line under Earlier mail.
+const hasPending = (l) => l.ai?.status === "pending" || (l.ai?.drafts || []).some(d => d.state === "pending");
+const needsYou   = (l) => l.status !== "archived" && (isUnread(l) || hasPending(l));
+
+function summary(letter) {
+  const added = (letter.ai?.drafts || []).filter(d => d.state === "accepted").length;
+  return added ? `${added} ${added === 1 ? "panel" : "panels"} added` : "No panels";
+}
 
 async function setStatus(id, status) {
   try {
@@ -30,12 +36,12 @@ async function setStatus(id, status) {
   }
 }
 
-function Letter({ letter, ink, projects, focused }) {
+function Letter({ letter, ink, projects, focused, onOpenPanel, onFold }) {
   const isNew = isUnread(letter);
   return (
     <article id={`letter-${letter.id}`} tabIndex={-1}
       style={{ background: B.white, border: `1px solid ${focused ? B.text : B.border}`, borderLeft: `6px solid ${ink.hex}`, padding: "16px 20px",
-        display: "flex", flexDirection: "column", gap: 10, boxShadow: focused ? `4px 4px 0 ${B.text}` : "none", scrollMarginTop: 16, outline: "none" }}>
+        display: "flex", flexDirection: "column", gap: 10, boxShadow: focused ? `4px 4px 0 ${B.text}` : "none", scrollMarginTop: 200, outline: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <span style={label}>{letter.projectName || "General update"}</span>
         <span style={{ ...label, color: isNew ? B.accent : B.textSub }}>{isNew ? "New · " : ""}{timeAgo(letter.createdAt)}</span>
@@ -50,61 +56,88 @@ function Letter({ letter, ink, projects, focused }) {
         {letter.status !== "archived"
           ? <button type="button" style={btnLine} onClick={() => setStatus(letter.id, "archived")}>Archive</button>
           : <button type="button" style={btnLine} onClick={() => setStatus(letter.id, "read")}>Unarchive</button>}
+        {onFold && <button type="button" style={{ ...btnLine, border: 0 }} onClick={onFold}><ChevronUp size={15} />Fold</button>}
       </div>
-      <EditorsReply letter={letter} projects={projects} />
+      <EditorsReply letter={letter} projects={projects} onOpenPanel={onOpenPanel} />
     </article>
+  );
+}
+
+// One handled letter, folded to a line: date, snippet and what came of it.
+function FoldedLetter({ letter, ink, onOpen }) {
+  return (
+    <li>
+      <button type="button" onClick={onOpen} aria-expanded="false" id={`letter-${letter.id}`}
+        style={{ width: "100%", minHeight: 48, display: "flex", alignItems: "center", gap: 12, padding: "8px 12px", cursor: "pointer", textAlign: "left", color: B.text, fontFamily: FONT.body,
+          background: B.white, border: `1px solid ${B.border}`, borderLeft: `6px solid ${ink.hex}`, flexWrap: "wrap" }}>
+        <span style={{ ...label, minWidth: 64 }}>{timeAgo(letter.createdAt)}</span>
+        <span style={{ flex: "1 1 220px", minWidth: 0, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          “{letter.message}”{letter.fromName ? <span style={{ color: B.textSub }}> — {letter.fromName}</span> : null}
+        </span>
+        <span style={{ ...label, display: "inline-flex", alignItems: "center", gap: 4, color: summary(letter) === "No panels" ? B.textSub : B.accent }}>
+          {summary(letter) !== "No panels" && <Check size={13} aria-hidden="true" />}{summary(letter)}
+        </span>
+        <ChevronDown size={16} aria-hidden="true" color={B.textSub} />
+      </button>
+    </li>
   );
 }
 
 // letters: this client's letters, newest first (already loaded).
 // error: true if the letters listener failed.
-// focusId/focusN: a letter opened from the New mail tray; it is scrolled to
-// and outlined. focusN changes on every tray click, so opening the same
-// letter twice still finds it.
-// The parent remounts this (via key) per client, so the starting filter is
-// chosen fresh for each box.
-export default function ClientLetters({ client, ink, letters, error, projects, focusId, focusN }) {
-  const all      = letters;
-  const newCount = all.filter(isUnread).length;
+// focusId/focusN: a letter opened from the New mail tray or a panel; it is
+// unfolded, scrolled to and outlined. focusN changes on every click, so
+// opening the same letter twice still finds it.
+// onOpenPanel(id): open a panel made from one of these letters.
+// The parent remounts this (via key) per client.
+export default function ClientLetters({ client, ink, letters, error, projects, focusId, focusN, onOpenPanel }) {
+  // A letter that needed you stays in the list until you leave the tab, so
+  // Mark read or accepting the last draft doesn't fold it away mid-read.
+  const [stay, setStay] = useState(() => new Set(letters.filter(needsYou).map(l => l.id)));
+  const arrived = letters.filter(l => needsYou(l) && !stay.has(l.id));
+  if (arrived.length) setStay(s => new Set([...s, ...arrived.map(l => l.id)]));
+  const inAttention = (l) => l.status !== "archived" && (needsYou(l) || stay.has(l.id));
 
-  // Start on New if there's new mail, else All. A letter opened from the
-  // tray is always shown: New if it's still unread, else All.
-  const startView = () => {
-    const opened = focusId && all.find(l => l.id === focusId);
-    if (opened) return isUnread(opened) ? "new" : "all";
-    return newCount > 0 ? "new" : "all";
-  };
-  const [view, setView] = useState(startView);
+  const attention = letters.filter(inAttention);
+  const earlier   = letters.filter(l => l.status !== "archived" && !inAttention(l));
+  const archived  = letters.filter(l => l.status === "archived");
+  const newCount  = letters.filter(isUnread).length;
 
-  // Another tray click into this same box: reset the filter so the letter
-  // shows, without remounting (which would throw away a draft being edited).
+  // Unfolded letters, by id. A focused letter is always unfolded, and its
+  // archive fold opened.
+  const [openIds, setOpenIds]         = useState(() => new Set(focusId ? [focusId] : []));
+  const [showArchived, setShowArchived] = useState(() => archived.some(l => l.id === focusId));
   const [seenN, setSeenN] = useState(focusN);
   if (focusN !== seenN) {
     setSeenN(focusN);
-    setView(startView());
+    if (focusId) {
+      setOpenIds(s => new Set(s).add(focusId));
+      if (archived.some(l => l.id === focusId)) setShowArchived(true);
+    }
   }
-
-  const shown = all.filter(l => view === "all" || l.status === view);
+  const unfold = (id) => setOpenIds(s => new Set(s).add(id));
+  const fold   = (id) => setOpenIds(s => { const n = new Set(s); n.delete(id); return n; });
 
   useEffect(() => {
     if (!focusId) return;
-    const el = document.getElementById(`letter-${focusId}`);
-    if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.focus({ preventScroll: true }); }
+    // Wait a frame so an unfolded letter is on the page before scrolling.
+    const raf = requestAnimationFrame(() => {
+      const el = document.getElementById(`letter-${focusId}`);
+      if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.focus({ preventScroll: true }); }
+    });
+    return () => cancelAnimationFrame(raf);
   }, [focusId, focusN]);
 
+  const renderFoldable = (l) => openIds.has(l.id)
+    ? <li key={l.id}><Letter letter={l} ink={ink} projects={projects} focused={l.id === focusId} onOpenPanel={onOpenPanel} onFold={() => fold(l.id)} /></li>
+    : <FoldedLetter key={l.id} letter={l} ink={ink} onOpen={() => unfold(l.id)} />;
+
+  const list = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 };
+
   return (
-    <section aria-label="Letters page" style={{ display: "flex", flexDirection: "column", gap: 12, fontFamily: FONT.body }}>
+    <section aria-label="Letters page" style={{ display: "flex", flexDirection: "column", gap: 14, fontFamily: FONT.body }}>
       <SectionHead title="Letters page" plain="Client updates">
         {newCount > 0 && <span style={{ ...label, fontSize: 14, color: B.accent }}>{newCount} new</span>}
-        {all.length > 0 && (
-          <div role="group" aria-label="Show letters" style={{ display: "flex", border: `2px solid ${B.text}`, borderRadius: 3 }}>
-            {VIEWS.map(v => (
-              <button key={v.key} type="button" onClick={() => setView(v.key)} aria-pressed={view === v.key}
-                style={{ minHeight: 36, padding: "0 10px", border: 0, cursor: "pointer", fontFamily: FONT.lettering, fontWeight: 700, fontSize: 13, letterSpacing: "0.06em", textTransform: "uppercase",
-                  background: view === v.key ? B.text : "transparent", color: view === v.key ? B.white : B.text }}>{v.label}</button>
-            ))}
-          </div>
-        )}
       </SectionHead>
 
       {error && (
@@ -113,22 +146,37 @@ export default function ClientLetters({ client, ink, letters, error, projects, f
         </div>
       )}
 
-      {!error && shown.length === 0 && (
-        <div style={{ border: `2px dashed ${B.border}`, padding: 22, textAlign: "center", color: B.textSub, display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
-          {all.length === 0
-            ? <>No letters from {client.name} yet. Send them their private link above and their updates will land here.</>
-            : view === "new"
-              ? <>All caught up with {client.name}.
-                  <button type="button" style={btnLine} onClick={() => setView("all")}>Show all letters</button></>
-              : view === "read"
-                ? `No read letters from ${client.name}.`
-                : `Nothing archived for ${client.name}.`}
+      {!error && letters.length === 0 && (
+        <div style={{ border: `2px dashed ${B.border}`, padding: 22, textAlign: "center", color: B.textSub }}>
+          No letters from {client.name} yet. Send them their private link (Share link, up top) and their updates will land here.
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {shown.map(l => <Letter key={l.id} letter={l} ink={ink} projects={projects} focused={l.id === focusId} />)}
-      </div>
+      {!error && letters.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <span style={{ ...label, color: B.text, fontSize: 14 }}>Needs you · {attention.filter(needsYou).length}</span>
+          {attention.length === 0
+            ? <div style={{ fontSize: 14, color: B.textSub }}>All caught up with {client.name}.</div>
+            : <ul style={{ ...list, gap: 12 }}>{attention.map(l => <li key={l.id}><Letter letter={l} ink={ink} projects={projects} focused={l.id === focusId} onOpenPanel={onOpenPanel} /></li>)}</ul>}
+        </div>
+      )}
+
+      {earlier.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <span style={{ ...label, color: B.text, fontSize: 14 }}>Earlier mail · {earlier.length}</span>
+          <ul style={list}>{earlier.map(renderFoldable)}</ul>
+        </div>
+      )}
+
+      {archived.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <button type="button" onClick={() => setShowArchived(v => !v)} aria-expanded={showArchived}
+            style={{ ...btnLine, alignSelf: "flex-start", minHeight: 36, fontSize: 12 }}>
+            {showArchived ? <ChevronUp size={14} /> : <ChevronDown size={14} />}Archived · {archived.length}
+          </button>
+          {showArchived && <ul style={list}>{archived.map(renderFoldable)}</ul>}
+        </div>
+      )}
     </section>
   );
 }

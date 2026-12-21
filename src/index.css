@@ -91,3 +91,24 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   background-image: radial-gradient(#15130F 0.9px, transparent 1.3px);
   background-size: 5px 5px;
 }
+
+/* ── Client page ─────────────────────────────────────────────── */
+/* Panels board: four status columns on desktop, stacked on a phone. */
+.pl-board {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (min-width: 720px)  { .pl-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .pl-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.pl-card:hover { border-color: #15130F !important; box-shadow: 3px 3px 0 #15130F; }
+.pl-card:focus-visible, .pl-tab:focus-visible { outline: 3px solid #355E3B; outline-offset: 2px; }
+
+/* Panel drawer slides in from the right. */
+@keyframes plSlideIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.pl-drawer { animation: plSlideIn 0.18s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .pl-drawer { animation: none; }
+}

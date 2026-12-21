@@ -1,13 +1,14 @@
 // src/PanelList.jsx
 // A client's panels (tasks), grouped by issue, with a status control.
-// Panels come from accepted drafts on the Letters page. They stay hidden
+// Panels come from accepted drafts on a client's Letters page. They stay hidden
 // from the client's report page until a later step adds visibility.
 
 import { useEffect, useState } from "react";
 import { collection, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
-import { label, h2, input } from "./ui";
+import { label, input } from "./ui";
+import SectionHead from "./SectionHead";
 import { PANEL_TYPES, PANEL_STATUS, URGENCY, labelFor } from "./catalog";
 
 function usePanels(clientId) {
@@ -72,13 +73,12 @@ export default function PanelList({ clientId, projects }) {
 
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h3 style={{ ...h2, fontSize: 22 }}>Panels</h3>
+      <SectionHead title="Panels" plain="Tasks">
         <span style={label}>{open} open</span>
-      </div>
+      </SectionHead>
       {groups.length === 0 && (
         <div style={{ border: `2px dashed ${B.border}`, padding: 18, color: B.textSub, fontSize: 14 }}>
-          No panels yet. Accept a draft on the Letters page and it lands here.
+          No panels yet. When a letter comes in, accept a drafted panel in the Letters page above and it lands here.
         </div>
       )}
       {groups.map(g => (

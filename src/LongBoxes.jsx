@@ -1,12 +1,13 @@
 // src/LongBoxes.jsx
-// Clients ("long boxes") and their projects ("issues"). Rendered inside the
-// Dashboard shell.
+// Home of the dashboard: clients ("long boxes"), each with its projects
+// ("issues"), Letters page (client updates) and panels (tasks). The Dashboard
+// shell owns the data listeners and which box is open.
 // Each client has a private link (/c/<token>) that will open their report
 // page and update form. Owner-only: Firestore rules block everyone else.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
-  collection, addDoc, updateDoc, doc, onSnapshot, query, orderBy, serverTimestamp,
+  collection, addDoc, updateDoc, doc, serverTimestamp,
 } from "firebase/firestore";
 import { Copy, Check, RefreshCw, Plus } from "lucide-react";
 import { db } from "./firebase";
@@ -14,6 +15,8 @@ import { B, FONT } from "./theme";
 import { label, h2, input, btnInk, btnLine } from "./ui";
 import { STAGES, stageIndex, COVER_INKS, inkFor, newLinkToken, clientLinkURL } from "./catalog";
 import PanelList from "./PanelList";
+import ClientLetters from "./ClientLetters";
+import SectionHead from "./SectionHead";
 
 // ── Data ──────────────────────────────────────────────────────
 // Run a Firestore write; on failure, log it and tell the owner.
@@ -24,17 +27,6 @@ async function tryWrite(what, fn) {
     console.error(`${what} failed:`, e);
     window.alert(`Couldn't ${what}. Try again.`);
   }
-}
-
-function useCollection(name) {
-  const [rows, setRows] = useState(null);
-  useEffect(() => {
-    const q = query(collection(db, name), orderBy("createdAt", "asc"));
-    return onSnapshot(q,
-      snap => setRows(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-      err  => { console.error(`${name} listener error:`, err); setRows([]); });
-  }, [name]);
-  return rows;
 }
 
 // ── New client form ───────────────────────────────────────────
@@ -219,18 +211,24 @@ function NewIssueForm({ client, nextNo }) {
 }
 
 // ── Main view ─────────────────────────────────────────────────
-export default function LongBoxes() {
-  const clients  = useCollection("clients");
-  const projects = useCollection("projects");
-  const [selectedId, setSelectedId] = useState(null);
-  const [adding, setAdding]         = useState(false);
+// clients, projects, letters: live rows from the Dashboard (null while loading).
+// unreadByClient: { clientId: count } of new letters, shared with the mail tray.
+// boxesError/lettersError: a listener failed. selectedId/onSelect: the open box
+// (the Dashboard picks the landing box). focus: { id, n }, a letter opened from
+// the New mail tray; n changes on every tray click.
+export default function LongBoxes({ clients, projects, letters, unreadByClient, boxesError, lettersError, selectedId, onSelect, focus }) {
+  const [adding, setAdding] = useState(false);
 
-  const loading  = clients === null || projects === null;
-  const list     = clients || [];
-  const selected = list.find(c => c.id === selectedId) || list[0] || null;
-  const mine     = (projects || []).filter(p => p.clientId === selected?.id).sort((a, b) => (a.issueNo || 0) - (b.issueNo || 0));
-  const nextNo   = mine.reduce((n, p) => Math.max(n, p.issueNo || 0), 0) + 1;
-  const countFor = (id) => (projects || []).filter(p => p.clientId === id).length;
+  // Letters count as loading too: a box shown before they arrive would
+  // start its Letters page on the wrong filter.
+  const loading   = clients === null || projects === null || letters === null;
+  const list      = clients || [];
+  const unreadFor = (id) => unreadByClient[id] || 0;
+  const selected  = loading ? null : list.find(c => c.id === selectedId) || list[0] || null;
+  const mine      = (projects || []).filter(p => p.clientId === selected?.id).sort((a, b) => (a.issueNo || 0) - (b.issueNo || 0));
+  const nextNo    = mine.reduce((n, p) => Math.max(n, p.issueNo || 0), 0) + 1;
+  const countFor  = (id) => (projects || []).filter(p => p.clientId === id).length;
+  const myLetters = (letters || []).filter(l => l.clientId === selected?.id);
 
   const toggleActive = () => tryWrite(selected.active === false ? "unarchive the client" : "archive the client", () =>
     updateDoc(doc(db, "clients", selected.id), { active: selected.active === false, updatedAt: serverTimestamp() }));
@@ -240,35 +238,46 @@ export default function LongBoxes() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
         <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, flexWrap: "wrap", borderBottom: `3px solid ${B.text}`, paddingBottom: 10 }}>
-            <h1 style={{ ...h2, fontSize: 34 }}>The long boxes</h1>
+          <SectionHead as="h1" title="Long boxes" plain="Clients" size={34} rule>
             {!adding && <button type="button" style={btnInk} onClick={() => setAdding(true)}><Plus size={15} />New client</button>}
-          </div>
+          </SectionHead>
 
           {adding && (
             <NewClientForm usedInks={list.map(c => c.color)}
-              onCreated={(id) => { setAdding(false); setSelectedId(id); }}
+              onCreated={(id) => { setAdding(false); onSelect(id); }}
               onCancel={() => setAdding(false)} />
           )}
 
           {loading && <div style={label}>Opening the boxes…</div>}
-          {!loading && list.length === 0 && !adding && (
-            <div style={{ border: `2px dashed ${B.border}`, padding: 28, textAlign: "center", color: B.textSub }}>
-              No long boxes yet. Add your first client to start the collection.
+          {boxesError && (
+            <div role="alert" style={{ border: `2px solid ${B.red}`, padding: 18, color: B.redText, fontSize: 14 }}>
+              Couldn't load your long boxes. Refresh the page to try again.
+            </div>
+          )}
+          {!loading && !boxesError && list.length === 0 && !adding && (
+            <div style={{ border: `2px dashed ${B.border}`, padding: 28, textAlign: "center", color: B.textSub, display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
+              No long boxes yet. Each client gets a box for their projects, updates and tasks.
+              <button type="button" style={btnInk} onClick={() => setAdding(true)}><Plus size={15} />Add your first client</button>
             </div>
           )}
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-            {list.map(c => {
+            {!loading && list.map(c => {
               const ink = inkFor(c.color);
               const isSel = selected?.id === c.id;
               const n = countFor(c.id);
+              const unread = unreadFor(c.id);
               return (
-                <button key={c.id} type="button" onClick={() => setSelectedId(c.id)} aria-pressed={isSel}
-                  style={{ flex: "1 1 220px", textAlign: "left", minHeight: 68, padding: "12px 14px", background: B.white, color: B.text, cursor: "pointer", fontFamily: FONT.body,
+                <button key={c.id} type="button" onClick={() => onSelect(c.id)} aria-pressed={isSel}
+                  aria-label={`${c.name}${unread ? `, ${unread} new ${unread === 1 ? "letter" : "letters"}` : ""}`}
+                  style={{ position: "relative", flex: "1 1 220px", textAlign: "left", minHeight: 68, padding: "12px 14px", background: B.white, color: B.text, cursor: "pointer", fontFamily: FONT.body,
                     border: `1px solid ${isSel ? B.text : B.border}`, borderTop: `6px solid ${ink.hex}`, boxShadow: isSel ? `4px 4px 0 ${B.text}` : "none", opacity: c.active === false ? 0.55 : 1 }}>
-                  <span style={{ display: "block", fontWeight: 800, fontSize: 16 }}>{c.name}</span>
+                  <span style={{ display: "block", fontWeight: 800, fontSize: 16, paddingRight: unread ? 70 : 0 }}>{c.name}</span>
                   <span style={label}>{n} {n === 1 ? "issue" : "issues"}{c.contactName ? ` · ${c.contactName}` : ""}{c.active === false ? " · archived" : ""}</span>
+                  {unread > 0 && (
+                    <span aria-hidden="true" style={{ position: "absolute", top: 10, right: 10, background: B.accent, color: B.white, padding: "2px 8px", borderRadius: 2,
+                      fontFamily: FONT.lettering, fontWeight: 700, fontSize: 12, letterSpacing: "0.06em", textTransform: "uppercase" }}>{unread} new</span>
+                  )}
                 </button>
               );
             })}
@@ -276,16 +285,25 @@ export default function LongBoxes() {
         </section>
 
         {selected && (
-          <section style={{ display: "flex", flexDirection: "column", gap: 18, borderTop: `3px solid ${B.text}`, paddingTop: 18 }}>
+          <section style={{ display: "flex", flexDirection: "column", gap: 22, borderTop: `3px solid ${B.text}`, paddingTop: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
               <h2 style={h2}>{selected.name}</h2>
               <button type="button" style={btnLine} onClick={toggleActive}>{selected.active === false ? "Unarchive" : "Archive client"}</button>
             </div>
             <ClientLink client={selected} />
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
-              {mine.map(p => <IssueCover key={p.id} project={p} ink={inkFor(selected.color)} />)}
-              <NewIssueForm key={selected.id} client={selected} nextNo={nextNo} />
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <SectionHead title="Issues" plain="Projects" />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
+                {mine.map(p => <IssueCover key={p.id} project={p} ink={inkFor(selected.color)} />)}
+                <NewIssueForm key={selected.id} client={selected} nextNo={nextNo} />
+              </div>
+              {mine.length === 0 && <div style={{ fontSize: 14, color: B.textSub }}>No issues yet. Start one for each project you're doing for {selected.name}.</div>}
             </div>
+
+            <ClientLetters key={selected.id} client={selected} ink={inkFor(selected.color)}
+              letters={myLetters} error={lettersError} projects={mine} focusId={focus.id} focusN={focus.n} />
+
             <PanelList clientId={selected.id} projects={mine} />
           </section>
         )}

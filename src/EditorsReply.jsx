@@ -1,16 +1,18 @@
 // src/EditorsReply.jsx
 // "Editor's reply": the AI-drafted panels under a letter. Each draft can be
 // accepted (becomes a panel in its issue), edited first, or dismissed.
+// A draft names the page it's about (with a link to it on the live site)
+// and why, quoting the letter; "Page unclear" when the AI couldn't tell.
 // Panels made from a letter show on the client's page by default (see
 // shownToClient in catalog.js); the drawer's "Show to client" switch can hide one.
 
 import { useEffect, useState } from "react";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
-import { Check, Pencil, X, Sparkles } from "lucide-react";
+import { Check, Pencil, X, Sparkles, ExternalLink, HelpCircle } from "lucide-react";
 import { auth, db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, input, btnInk, btnLine, btnBrand } from "./ui";
-import { PANEL_TYPES, URGENCY, labelFor } from "./catalog";
+import { PANEL_TYPES, URGENCY, labelFor, pagesOf, pageUrlFor, matchPage } from "./catalog";
 
 // Drafting is capped at 60s on the server, so a letter still pending after
 // this long was cut off. Offer a retry instead of waiting forever.
@@ -66,6 +68,9 @@ function accept(letter, draft) {
       visibleToClient: false,
       sourceLetterId:  letter.id,
       noteCount:       0,
+      ...(draft.pageName ? { pageName: String(draft.pageName).slice(0, 120) } : {}),
+      ...(draft.pageUrl  ? { pageUrl:  String(draft.pageUrl).slice(0, 500) } : {}),
+      ...(draft.why      ? { why:      String(draft.why).slice(0, 300) } : {}),
       createdAt:       serverTimestamp(),
       updatedAt:       serverTimestamp(),
     });
@@ -84,9 +89,30 @@ async function requestDrafts(letterId) {
   return data;
 }
 
+// The page picker's value: a page-list id, "" for no page, or KEEP for a
+// page that isn't on the issue's list (one the client typed).
+const KEEP = "__keep";
+
 function DraftEditor({ draft, projects, busy, onSave, onCancel }) {
   const [d, setD] = useState(draft);
   const set = (k) => (e) => setD({ ...d, [k]: e.target.value });
+  const project = projects.find(p => p.id === d.projectId) || null;
+  const pages   = pagesOf(project);
+  const current = matchPage(project, d.pageName, d.pageUrl);
+  const pageValue = current ? current.id : d.pageName ? KEEP : "";
+  const pickPage = (e) => {
+    const v = e.target.value;
+    if (v === KEEP) return;
+    const pg = pages.find(x => x.id === v);
+    setD({ ...d, pageName: pg ? pg.name : null, pageUrl: pg ? pageUrlFor(project, pg.path) || null : null, pageUnsure: false });
+  };
+  // A new issue has its own pages, so a listed page from the old one goes.
+  const pickIssue = (e) => {
+    const projectId = e.target.value || null;
+    const next = projects.find(p => p.id === projectId) || null;
+    const keep = !d.pageName || !current || matchPage(next, d.pageName, d.pageUrl);
+    setD({ ...d, projectId, ...(keep ? {} : { pageName: null, pageUrl: null }) });
+  };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <input aria-label="Panel title" value={d.title} onChange={set("title")} maxLength={80} style={input} />
@@ -98,10 +124,17 @@ function DraftEditor({ draft, projects, busy, onSave, onCancel }) {
         <select aria-label="Urgency" value={d.urgency} onChange={set("urgency")} style={{ ...input, width: "auto" }}>
           {URGENCY.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
         </select>
-        <select aria-label="Issue" value={d.projectId || ""} onChange={e => setD({ ...d, projectId: e.target.value || null })} style={{ ...input, width: "auto", minWidth: 160 }}>
+        <select aria-label="Issue" value={d.projectId || ""} onChange={pickIssue} style={{ ...input, width: "auto", minWidth: 160 }}>
           <option value="">No issue</option>
           {projects.map(p => <option key={p.id} value={p.id}>#{p.issueNo} {p.name}</option>)}
         </select>
+        {(pages.length > 0 || d.pageName) && (
+          <select aria-label="Page" value={pageValue} onChange={pickPage} style={{ ...input, width: "auto", minWidth: 140 }}>
+            <option value="">No specific page</option>
+            {pageValue === KEEP && <option value={KEEP}>{d.pageName}</option>}
+            {pages.map(pg => <option key={pg.id} value={pg.id}>{pg.name}</option>)}
+          </select>
+        )}
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" style={{ ...btnBrand, ...small }} disabled={busy || !d.title.trim()} onClick={() => onSave({ ...d, title: d.title.trim(), details: d.details.trim() })}><Check size={14} />Save and accept</button>
@@ -109,6 +142,30 @@ function DraftEditor({ draft, projects, busy, onSave, onCancel }) {
       </div>
     </div>
   );
+}
+
+// Where the work is: the page, linked to the live site when there's a URL.
+export function PageLine({ draft }) {
+  if (draft.pageName) {
+    return (
+      <div style={{ fontSize: 14, display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap", minWidth: 0 }}>
+        <span style={{ ...label, fontSize: 11, color: B.text }}>Page</span>
+        {draft.pageUrl
+          ? <a href={draft.pageUrl} target="_blank" rel="noopener noreferrer" style={{ color: B.accent, fontWeight: 700, overflowWrap: "anywhere", display: "inline-flex", alignItems: "center", gap: 4 }}>
+              {draft.pageName}<span style={{ fontWeight: 400, color: B.textSub }}>{draft.pageUrl}</span><ExternalLink size={12} aria-hidden="true" />
+            </a>
+          : <strong>{draft.pageName}</strong>}
+      </div>
+    );
+  }
+  if (draft.pageUnsure) {
+    return (
+      <div style={{ display: "inline-flex", alignItems: "center", gap: 6, alignSelf: "flex-start", fontSize: 13, color: B.text, background: B.newsprint, border: `1.5px dashed ${B.streetlight}`, padding: "2px 8px" }}>
+        <HelpCircle size={13} aria-hidden="true" />Page unclear: the letter doesn't say which page. Pick one with Edit, or ask.
+      </div>
+    );
+  }
+  return null;
 }
 
 function Draft({ letter, draft, projects, onOpenPanel }) {
@@ -156,6 +213,8 @@ function Draft({ letter, draft, projects, onOpenPanel }) {
           </div>
           <div style={{ fontWeight: 800, fontSize: 16 }}>{draft.title}</div>
           {draft.details && <div style={{ fontSize: 14, color: B.textSub, lineHeight: 1.45 }}>{draft.details}</div>}
+          <PageLine draft={draft} />
+          {draft.why && <div style={{ fontSize: 13, color: B.textSub, lineHeight: 1.45, fontStyle: "italic", overflowWrap: "anywhere" }}>Why: {draft.why}</div>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" disabled={busy} style={{ ...btnBrand, ...small }} onClick={() => run("accept the panel", () => accept(letter, draft))}><Check size={14} />Accept</button>
             <button type="button" disabled={busy} style={{ ...btnLine, ...small }} onClick={() => setEditing(true)}><Pencil size={13} />Edit</button>
@@ -210,6 +269,8 @@ export default function EditorsReply({ letter, projects, onOpenPanel }) {
   else if (ai?.status === "off") note = "AI drafting is off.";
   else if (ai?.status === "ready" && visible.length === 0) note = dismissed ? `${dismissed} dismissed.` : "Nothing to do in this one.";
   else if (nothingNew && visible.every(d => d.state !== "pending")) note = "Nothing new to add.";
+  // Screenshots the AI couldn't look at (too big, or not uploaded).
+  const skipped = !pending && ai?.status === "ready" ? ai.skippedImages || 0 : 0;
 
   const showButton = !pending && (!ai || ai.status !== "ready" || visible.every(d => d.state !== "pending"));
   const buttonText = ai?.status === "ready" ? "Draft again" : ai?.status === "failed" || stale || error ? "Try again" : "Draft panels";
@@ -221,6 +282,11 @@ export default function EditorsReply({ letter, projects, onOpenPanel }) {
         {showButton && <button type="button" style={{ ...btnInk, ...small }} onClick={draftNow}>{buttonText}</button>}
       </div>
       {note && <div role={error ? "alert" : undefined} style={{ fontSize: 14, color: error || ai?.status === "failed" ? B.redText : B.textSub }}>{note}</div>}
+      {skipped > 0 && (
+        <div style={{ fontSize: 13, color: B.textSub }}>
+          {skipped === 1 ? "1 screenshot wasn't" : `${skipped} screenshots weren't`} read by the AI (too big, not uploaded, or past the first 4). Check {skipped === 1 ? "it" : "them"} above.
+        </div>
+      )}
       {visible.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           {visible.map(d => <Draft key={d.id} letter={letter} draft={d} projects={projects} onOpenPanel={onOpenPanel} />)}

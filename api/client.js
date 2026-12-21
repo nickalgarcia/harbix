@@ -6,7 +6,7 @@
 // their own recent letters that are still being looked at.
 
 import { getAdminDb }                        from "./_lib/admin.js";
-import { findClientByToken, projectsForClient, statusForClient } from "./_lib/clientLink.js";
+import { findClientByToken, projectsForClient, statusForClient, pagesForClient } from "./_lib/clientLink.js";
 import { rateLimited, clientIP }             from "./_lib/ratelimit.js";
 
 export default async function handler(req, res) {
@@ -30,6 +30,9 @@ export default async function handler(req, res) {
       client:   { name: client.name || "", contactName: client.contactName || "" },
       projects: projects.map(p => ({
         id: p.id, name: p.name || "", issueNo: p.issueNo || null, tagline: p.tagline || "", stage: p.stage || "script",
+        // For the "Which page?" picker: names only. Paths, URLs, platform
+        // and notes stay on the server.
+        pages: pagesForClient(p),
       })),
       items:    status.items,
       received: status.received,

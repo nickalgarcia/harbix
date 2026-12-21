@@ -6,6 +6,7 @@
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth }                       from "firebase-admin/auth";
 import { getFirestore }                  from "firebase-admin/firestore";
+import { getStorage }                    from "firebase-admin/storage";
 
 function initAdmin() {
   if (!getApps().length) {
@@ -22,6 +23,16 @@ function initAdmin() {
 export function getAdminDb() {
   initAdmin();
   return getFirestore();
+}
+
+// The Firebase Storage bucket for letter attachments. FIREBASE_STORAGE_BUCKET
+// wins; the client build's VITE_FIREBASE_STORAGE_BUCKET is the same bucket,
+// so it works as a fallback. Throws when neither is set.
+export function getAdminBucket() {
+  initAdmin();
+  const name = process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET;
+  if (!name) throw new Error("FIREBASE_STORAGE_BUCKET is not set");
+  return getStorage().bucket(name);
 }
 
 // Verifies the Firebase ID token in the Authorization header and confirms

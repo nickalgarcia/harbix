@@ -7,7 +7,7 @@
 // in the header's New mail tray.
 
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Paperclip } from "lucide-react";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
@@ -15,6 +15,7 @@ import { label, btnInk, btnLine } from "./ui";
 import { timeAgo } from "./time";
 import { isUnread } from "./data";
 import EditorsReply from "./EditorsReply";
+import Attachments from "./Attachments";
 import SectionHead from "./SectionHead";
 
 // A letter needs you while it's unread or has drafts waiting for an answer.
@@ -43,12 +44,13 @@ function Letter({ letter, ink, projects, focused, onOpenPanel, onFold }) {
       style={{ background: B.white, border: `1px solid ${focused ? B.text : B.border}`, borderLeft: `6px solid ${ink.hex}`, padding: "16px 20px",
         display: "flex", flexDirection: "column", gap: 10, boxShadow: focused ? `4px 4px 0 ${B.text}` : "none", scrollMarginTop: 200, outline: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <span style={label}>{letter.projectName || "General update"}</span>
+        <span style={label}>{letter.projectName || "General update"}{letter.pageName ? ` · Page: ${letter.pageName}` : ""}</span>
         <span style={{ ...label, color: isNew ? B.accent : B.textSub }}>{isNew ? "New · " : ""}{timeAgo(letter.createdAt)}</span>
       </div>
       <p style={{ margin: 0, fontSize: 17, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
         “{letter.message}”{letter.fromName ? <span style={{ color: B.textSub }}> — {letter.fromName}</span> : null}
       </p>
+      <Attachments files={letter.attachments} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {letter.status !== "read" && letter.status !== "archived" && (
           <button type="button" style={btnInk} onClick={() => setStatus(letter.id, "read")}>Mark read</button>
@@ -74,6 +76,11 @@ function FoldedLetter({ letter, ink, onOpen }) {
         <span style={{ flex: "1 1 220px", minWidth: 0, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           “{letter.message}”{letter.fromName ? <span style={{ color: B.textSub }}> — {letter.fromName}</span> : null}
         </span>
+        {letter.attachments?.length > 0 && (
+          <span style={{ ...label, display: "inline-flex", alignItems: "center", gap: 3 }} aria-label={`${letter.attachments.length} attached`}>
+            <Paperclip size={13} aria-hidden="true" />{letter.attachments.length}
+          </span>
+        )}
         <span style={{ ...label, display: "inline-flex", alignItems: "center", gap: 4, color: summary(letter) === "No panels" ? B.textSub : B.accent }}>
           {summary(letter) !== "No panels" && <Check size={13} aria-hidden="true" />}{summary(letter)}
         </span>

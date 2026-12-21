@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const TABS = ["panels", "issues", "letters", "settings"];
+export const TABS = ["panels", "issues", "letters", "files", "settings"];
 
 function read() {
   const parts  = window.location.pathname.split("/").filter(Boolean);

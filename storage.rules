@@ -12,6 +12,17 @@ service firebase.storage {
                    && request.auth.token.email.lower() == "nick.agarcia103@gmail.com";
     }
 
+    // ── Letter attachments ───────────────────────────────────────────────────
+    // Clients upload through short-lived signed URLs from /api/submit (they
+    // aren't signed in, so rules can't let them write). The dashboard reads
+    // through /api/files; this rule only lets the owner read them directly.
+    match /letters/{letterId}/{filename} {
+      allow write: if false;
+      allow read:  if request.auth != null
+                   && request.auth.token.email_verified == true
+                   && request.auth.token.email.lower() == "nick.agarcia103@gmail.com";
+    }
+
     // ── Deny everything else ─────────────────────────────────────────────────
     match /{allPaths=**} {
       allow read, write: if false;

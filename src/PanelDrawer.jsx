@@ -1,7 +1,7 @@
 // src/PanelDrawer.jsx
 // A panel opened like a ticket: a drawer from the right with its status,
-// editable details (title, description, type, urgency, issue), the letter it
-// came from, and a dated notes log. Notes are for what happens off the app:
+// editable details (title, description, type, urgency, issue, page), the
+// letter it came from with its attachments, and a dated notes log. Notes are for what happens off the app:
 // a client emails, texts or calls with an update and it goes on the panel,
 // tagged with where it came from.
 //
@@ -17,7 +17,9 @@ import { label, input, btnInk, btnLine, btnBrand } from "./ui";
 import { useNotes } from "./data";
 import { useLeaveGuard } from "./route";
 import { timeAgo } from "./time";
-import { PANEL_TYPES, PANEL_STATUS, URGENCY, NOTE_SOURCES, CLIENT_STATUS, labelFor, issueLabel, todayISO, formatDay, shownToClient } from "./catalog";
+import { PANEL_TYPES, PANEL_STATUS, URGENCY, NOTE_SOURCES, CLIENT_STATUS, labelFor, issueLabel, todayISO, formatDay, shownToClient, pagesOf, pageUrlFor, matchPage } from "./catalog";
+import Attachments from "./Attachments";
+import { PageLine } from "./EditorsReply";
 
 const small = { minHeight: 36, padding: "0 12px", fontSize: 12 };
 
@@ -35,7 +37,11 @@ async function tryWrite(what, fn) {
   }
 }
 
-const editable = (p) => ({ title: p.title || "", details: p.details || "", type: p.type, urgency: p.urgency, projectId: p.projectId || "" });
+const editable = (p) => ({ title: p.title || "", details: p.details || "", type: p.type, urgency: p.urgency, projectId: p.projectId || "", pageName: p.pageName || "", pageUrl: p.pageUrl || "" });
+
+// The page picker's value: a page-list id, "" for no page, or KEEP for a
+// page that isn't on the issue's list.
+const KEEP = "__keep";
 
 // ── Status: one tap, saved right away ─────────────────────────
 function StatusPicker({ panel }) {
@@ -218,6 +224,24 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
   const dirty = Object.keys(base).some(k => (k === "title" || k === "details" ? form[k].trim() : form[k]) !== base[k]);
   const set   = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
 
+  const formProject = projects.find(p => p.id === form.projectId) || null;
+  const pages       = pagesOf(formProject);
+  const pageMatch   = matchPage(formProject, form.pageName, form.pageUrl);
+  const pageValue   = pageMatch ? pageMatch.id : form.pageName ? KEEP : "";
+  const pickPage = (e) => {
+    const v = e.target.value;
+    if (v === KEEP) return;
+    const pg = pages.find(x => x.id === v);
+    setForm(f => ({ ...f, pageName: pg ? pg.name : "", pageUrl: pg ? pageUrlFor(formProject, pg.path) : "" }));
+  };
+  // Moving to another issue drops a page from the old issue's list.
+  const pickIssue = (e) => {
+    const projectId = e.target.value;
+    const next = projects.find(p => p.id === projectId) || null;
+    const keep = !form.pageName || !pageMatch || matchPage(next, form.pageName, form.pageUrl);
+    setForm(f => ({ ...f, projectId, ...(keep ? {} : { pageName: "", pageUrl: "" }) }));
+  };
+
   // Notes being typed (the Add note box, or one being edited), by form.
   // A ref, not state: it only matters at the moment of closing.
   const typing = useRef(new Set());
@@ -261,6 +285,8 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
       type:      form.type,
       urgency:   form.urgency,
       projectId: form.projectId || null,
+      pageName:  form.pageName ? form.pageName.slice(0, 120) : null,
+      pageUrl:   form.pageUrl ? form.pageUrl.slice(0, 500) : null,
       updatedAt: serverTimestamp(),
     }));
     setSaving(false);
@@ -315,7 +341,7 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 <span style={label}>Issue</span>
-                <select value={form.projectId} onChange={set("projectId")} style={input}>
+                <select value={form.projectId} onChange={pickIssue} style={input}>
                   <option value="">No issue</option>
                   {projects.map(p => <option key={p.id} value={p.id}>#{p.issueNo} {p.name}</option>)}
                 </select>
@@ -332,7 +358,23 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
                   {URGENCY.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
               </label>
+              {(pages.length > 0 || form.pageName) && (
+                <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <span style={label}>Page</span>
+                  <select value={pageValue} onChange={pickPage} style={input}>
+                    <option value="">No specific page</option>
+                    {pageValue === KEEP && <option value={KEEP}>{form.pageName}</option>}
+                    {pages.map(pg => <option key={pg.id} value={pg.id}>{pg.name}</option>)}
+                  </select>
+                </label>
+              )}
             </div>
+            {(panel.pageName || panel.why) && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <PageLine draft={panel} />
+                {panel.why && <div style={{ fontSize: 13, color: B.textSub, lineHeight: 1.45, fontStyle: "italic", overflowWrap: "anywhere" }}>Why: {panel.why}</div>}
+              </div>
+            )}
             {dirty && (
               <div style={{ display: "flex", gap: 8, alignItems: "center", background: B.white, border: `2px solid ${B.text}`, padding: 10, position: "sticky", bottom: 12, boxShadow: `4px 4px 0 ${B.text}` }}>
                 <span style={{ flex: 1, fontSize: 14 }}>Unsaved changes</span>
@@ -346,10 +388,11 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
             <span style={{ ...label, color: B.text, fontSize: 14 }}>From</span>
             {letter ? (
               <div style={{ background: B.white, border: `1px solid ${B.border}`, borderLeft: `6px solid ${ink.hex}`, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
-                <span style={label}><Mail size={12} aria-hidden="true" style={{ verticalAlign: "-1px", marginRight: 4 }} />Letter · {letter.projectName || "General update"} · {timeAgo(letter.createdAt)}</span>
+                <span style={label}><Mail size={12} aria-hidden="true" style={{ verticalAlign: "-1px", marginRight: 4 }} />Letter · {letter.projectName || "General update"}{letter.pageName ? ` · Page: ${letter.pageName}` : ""} · {timeAgo(letter.createdAt)}</span>
                 <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                   “{letter.message}”{letter.fromName ? <span style={{ color: B.textSub }}> — {letter.fromName}</span> : null}
                 </p>
+                <Attachments files={letter.attachments} size={72} />
                 <div><button type="button" style={{ ...btnLine, ...small }} onClick={() => { if (okToLeave()) onOpenLetter(letter.id); }}>Open in Letters →</button></div>
               </div>
             ) : (

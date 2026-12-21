@@ -100,3 +100,63 @@ export const CLIENT_STATUS = {
   blocked: "On hold",
   done:    "Done",
 };
+
+// ── Site details on an issue ──────────────────────────────────
+// Keys must match firestore.rules.
+export const PLATFORMS = [
+  { key: "wordpress", label: "WordPress" },
+  { key: "webflow",   label: "Webflow" },
+  { key: "shopify",   label: "Shopify" },
+  { key: "custom",    label: "Custom" },
+  { key: "other",     label: "Other" },
+];
+
+// A full page URL from the issue's live URL and a path, or "". Mirrors
+// pageUrl in api/_lib/draftPanels.js.
+export function pageUrlFor(project, path) {
+  if (!project?.liveUrl || !path) return "";
+  try {
+    const u = new URL(path, project.liveUrl);
+    return /^https?:$/.test(u.protocol) ? u.toString() : "";
+  } catch { return ""; }
+}
+
+export const pagesOf = (project) => (Array.isArray(project?.pages) ? project.pages : []).filter(p => p?.name && typeof p.path === "string");
+
+// The page-list entry a panel or draft points at, matched by URL or name.
+export function matchPage(project, pageName, pageUrl) {
+  if (!pageName && !pageUrl) return null;
+  return pagesOf(project).find(p => (pageUrl && pageUrlFor(project, p.path) === pageUrl) || p.name === pageName) || null;
+}
+
+// ── Files clients attach to a letter ──────────────────────────
+// Keep in step with api/_lib/storage.js.
+export const UPLOADS = {
+  types:     ["image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"],
+  images:    "image/png,image/jpeg,image/webp,image/gif",
+  any:       "image/png,image/jpeg,image/webp,image/gif,application/pdf",
+  maxFiles:  8,
+  maxImage:  10 * 1024 * 1024,
+  maxPdf:    20 * 1024 * 1024,
+};
+export const maxBytesFor = (type) => (type === "application/pdf" ? UPLOADS.maxPdf : UPLOADS.maxImage);
+
+export const FILE_PURPOSES = {
+  screenshot: "Screenshot of the issue",
+  asset:      "Project file",
+};
+
+export function formatBytes(n) {
+  if (!n) return "";
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+export const isImageType = (type) => typeof type === "string" && type.startsWith("image/");
+
+// Short random id for a page-list entry.
+export function newPageId() {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}

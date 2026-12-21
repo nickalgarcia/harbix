@@ -21,7 +21,9 @@ service cloud.firestore {
 
     // ── Submissions ("letters") ─────────────────────────────
     // Clients never write here directly: /api/submit saves letters with
-    // the Admin SDK after checking the client's link token.
+    // the Admin SDK after checking the client's link token. The page picked
+    // and the attachments list are written by the server only; the owner
+    // can't change them here.
     match /submissions/{letterId} {
       allow read, delete: if isOwner();
       // The owner may change the status and the AI drafts ("ai"), nothing else.
@@ -46,7 +48,12 @@ service cloud.firestore {
         && d.urgency in ["low", "normal", "urgent"]
         && d.status in ["todo", "doing", "blocked", "done"]
         && d.visibleToClient is bool
-        && (!("noteCount" in d) || d.noteCount is int);
+        && (!("noteCount" in d) || d.noteCount is int)
+        // The page the work is on and why it's a panel (from the AI draft,
+        // or set in the drawer). Never shown to the client.
+        && (!("pageName" in d) || d.pageName == null || (d.pageName is string && d.pageName.size() <= 120))
+        && (!("pageUrl" in d) || d.pageUrl == null || (d.pageUrl is string && d.pageUrl.size() <= 500))
+        && (!("why" in d) || d.why == null || (d.why is string && d.why.size() <= 300));
     }
     // A panel can only sit under one of its own client's issues, so moving
     // it to an issue can never move it into another client's box.
@@ -101,6 +108,22 @@ service cloud.firestore {
     }
 
     // ── Projects ("issues") ─────────────────────────────────
+    // Site details (owner only, never sent to the client except page names
+    // for the "Which page?" picker): live and staging URLs, platform, the
+    // page list and notes. Each page is { id, name, path }; the dashboard
+    // checks the entries, rules can only cap the list.
+    function validSiteUrl(u) {
+      return u is string && u.size() <= 300 && (u == "" || u.matches("^https?://[^ ]+$"));
+    }
+    function validSite() {
+      let d = request.resource.data;
+      return (!("liveUrl" in d) || validSiteUrl(d.liveUrl))
+        && (!("stagingUrl" in d) || validSiteUrl(d.stagingUrl))
+        && (!("platform" in d) || d.platform in ["", "wordpress", "webflow", "shopify", "custom", "other"])
+        && (!("pages" in d) || (d.pages is list && d.pages.size() <= 50))
+        && (!("contextNotes" in d) || (d.contextNotes is string && d.contextNotes.size() <= 4000));
+    }
+
     match /projects/{projectId} {
       allow read, delete: if isOwner();
       allow create, update: if isOwner()
@@ -108,7 +131,8 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 80
-        && request.resource.data.stage in ["script", "pencils", "inks", "colors", "letters", "onstands"];
+        && request.resource.data.stage in ["script", "pencils", "inks", "colors", "letters", "onstands"]
+        && validSite();
     }
 
     // ── Legacy Harbix tickets: owner only ───────────────────

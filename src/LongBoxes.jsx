@@ -4,8 +4,10 @@
 // switcher, Share link and the tabs:
 //
 //   Panels   tasks as a board by status, filtered by issue   (default)
-//   Issues   projects as covers with their production stage
+//   Issues   projects as covers with their production stage, and each
+//            issue's site details (URLs, platform, pages, notes)
 //   Letters  client updates; handled ones fold into Earlier mail
+//   Files    what the client attached to their letters, by issue
 //   Settings name, contact, cover ink, private link, archive
 //
 // The open client, tab, issue filter and panel live in the URL (see
@@ -15,7 +17,7 @@ import { useEffect, useState } from "react";
 import {
   collection, addDoc, updateDoc, doc, serverTimestamp,
 } from "firebase/firestore";
-import { Plus } from "lucide-react";
+import { Plus, Globe } from "lucide-react";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, h2, input, btnInk, btnLine } from "./ui";
@@ -25,6 +27,8 @@ import PanelList from "./PanelList";
 import PanelDrawer from "./PanelDrawer";
 import ClientLetters from "./ClientLetters";
 import ClientSettings from "./ClientSettings";
+import ClientFiles from "./ClientFiles";
+import IssueContext from "./IssueContext";
 import ClientSwitcher from "./ClientSwitcher";
 import ShareLink from "./ShareLink";
 import SectionHead from "./SectionHead";
@@ -102,7 +106,7 @@ function NewClientForm({ usedInks, onCreated, onCancel }) {
 }
 
 // ── Issue cover (one project) ─────────────────────────────────
-function IssueCover({ project, ink, openCount, onView }) {
+function IssueCover({ project, ink, openCount, onView, onSite, siteOpen }) {
   const current = stageIndex(project.stage);
   const setStage = (key) => tryWrite("change the stage", () =>
     updateDoc(doc(db, "projects", project.id), { stage: key, updatedAt: serverTimestamp() }));
@@ -131,8 +135,20 @@ function IssueCover({ project, ink, openCount, onView }) {
       <button type="button" onClick={onView} style={{ ...btnLine, minHeight: 36, fontSize: 12, justifyContent: "space-between" }}>
         {openCount} open {openCount === 1 ? "panel" : "panels"}<span aria-hidden="true">→</span>
       </button>
+      <button type="button" onClick={onSite} aria-expanded={siteOpen}
+        style={{ ...btnLine, minHeight: 36, fontSize: 12, justifyContent: "space-between", borderColor: siteOpen ? B.text : B.border, background: siteOpen ? B.newsprint : "transparent" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Globe size={13} aria-hidden="true" />Site details</span>
+        <span style={{ fontFamily: FONT.lettering, fontWeight: 700, color: B.textSub }}>{siteSummary(project)}</span>
+      </button>
     </article>
   );
+}
+
+// "5 pages", "Set", or "Not set" for the Site details button.
+function siteSummary(p) {
+  const pages = Array.isArray(p.pages) ? p.pages.length : 0;
+  if (pages) return `${pages} ${pages === 1 ? "page" : "pages"}`;
+  return p.liveUrl || p.platform || p.contextNotes ? "Set" : "Not set";
 }
 
 // ── New issue form ────────────────────────────────────────────
@@ -245,6 +261,8 @@ function ClientHeader({ client, ink, tabs, tab, onTab, switcher }) {
 // focus: { id, n }, the letter to scroll to.
 export default function LongBoxes({ clients, projects, letters, unreadByClient, boxesError, lettersError, route, go, onSelect, onOpenLetter, focus }) {
   const [adding, setAdding] = useState(false);
+  // The issue whose site details are open on the Issues tab.
+  const [siteId, setSiteId] = useState(null);
 
   const loading  = clients === null || projects === null || letters === null;
   const list     = clients || [];
@@ -260,6 +278,8 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
   const countFor  = (id) => (projects || []).filter(p => p.clientId === id).length;
   // A panel in the URL opens only if it's this client's.
   const openPanel = route.panel && panels ? panels.find(p => p.id === route.panel) || null : null;
+  // Only this client's issue can be open, so switching boxes closes it.
+  const siteProject = mine.find(p => p.id === siteId) || null;
 
   // The browser tab says whose box this is too.
   useEffect(() => {
@@ -308,10 +328,12 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
 
   const openCount = (panels || []).filter(p => p.status !== "done").length;
   const newCount  = unreadByClient[clientId] || 0;
+  const fileCount = myLetters.reduce((n, l) => n + (Array.isArray(l.attachments) ? l.attachments.length : 0), 0);
   const tabs = [
     { key: "panels",   label: "Panels",   badge: panels ? openCount : null },
     { key: "issues",   label: "Issues",   badge: mine.length },
     { key: "letters",  label: "Letters",  badge: newCount || null, hot: newCount > 0 },
+    { key: "files",    label: "Files",    badge: fileCount || null },
     { key: "settings", label: "Settings", badge: null },
   ].map(t => ({ ...t, href: `/box/${encodeURIComponent(clientId)}/${t.key}` }));
 
@@ -336,11 +358,13 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
               {mine.map(p => (
                 <IssueCover key={p.id} project={p} ink={ink} onView={() => viewIssue(p.id)}
+                  siteOpen={siteProject?.id === p.id} onSite={() => setSiteId(id => id === p.id ? null : p.id)}
                   openCount={(panels || []).filter(x => x.projectId === p.id && x.status !== "done").length} />
               ))}
               <NewIssueForm key={clientId} client={selected} nextNo={nextNo} />
             </div>
             {mine.length === 0 && <div style={{ fontSize: 14, color: B.textSub }}>No issues yet. Start one for each project you're doing for {selected.name}.</div>}
+            {siteProject && <IssueContext key={siteProject.id} project={siteProject} ink={ink} onClose={() => setSiteId(null)} />}
           </section>
         )}
 
@@ -348,6 +372,11 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
           <ClientLetters key={clientId} client={selected} ink={ink}
             letters={myLetters} error={lettersError} projects={mine} focusId={focus.id} focusN={focus.n}
             onOpenPanel={(id) => go({ tab: "panels", panel: id })} />
+        )}
+
+        {route.tab === "files" && (
+          <ClientFiles key={clientId} client={selected} ink={ink} letters={myLetters} projects={mine} error={lettersError}
+            onOpenLetter={(letterId) => onOpenLetter(clientId, letterId)} />
         )}
 
         {route.tab === "settings" && <ClientSettings key={clientId} client={selected} />}

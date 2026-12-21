@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 
 // Rows of a collection ordered by createdAt.
 // rows: null while loading, [] on error. error: true if the listener failed,
@@ -58,4 +58,50 @@ export function useNotes(panelId) {
     );
   }, [panelId]);
   return state.panelId === panelId ? state : { rows: null, error: false };
+}
+
+// ── Signed links to letter attachments ────────────────────────
+// /api/files hands out read links that last an hour. They're cached here
+// for 50 minutes, shared by every screen, and fetched in one call per batch.
+const fileUrls = new Map(); // path -> { url, until }
+const FILE_URL_MS = 50 * 60 * 1000;
+const freshUrl = (path) => {
+  const hit = fileUrls.get(path);
+  return hit && hit.until > Date.now() ? hit.url : null;
+};
+
+async function fetchFileUrls(files) {
+  const token = await auth.currentUser?.getIdToken();
+  const res = await fetch("/api/files", {
+    method:  "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body:    JSON.stringify({ files }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `http_${res.status}`);
+  const until = Date.now() + FILE_URL_MS;
+  for (const [path, url] of Object.entries(data.urls || {})) fileUrls.set(path, { url, until });
+}
+
+// files: [{ path, name }]. Returns { urlFor(path), failed }: urlFor gives a
+// link or null while it loads; failed is true if the links couldn't load.
+export function useFileUrls(files) {
+  const want = files.filter(f => f?.path);
+  const key  = want.map(f => f.path).sort().join("|");
+  const [state, setState] = useState({ key: null, n: 0, failed: false });
+  useEffect(() => {
+    if (!key) return;
+    const missing = want.filter(f => !freshUrl(f.path));
+    if (!missing.length) return;
+    let alive = true;
+    const batches = [];
+    for (let i = 0; i < missing.length; i += 100) batches.push(missing.slice(i, i + 100).map(f => ({ path: f.path, name: f.name || "" })));
+    Promise.all(batches.map(fetchFileUrls))
+      .then(() => alive && setState(s => ({ key, n: s.n + 1, failed: false })))
+      .catch(err => { console.error("file links failed:", err); if (alive) setState(s => ({ key, n: s.n, failed: true })); });
+    return () => { alive = false; };
+    // `want` is described by `key`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return { urlFor: freshUrl, failed: state.key === key && state.failed };
 }

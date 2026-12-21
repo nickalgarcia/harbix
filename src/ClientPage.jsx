@@ -1,22 +1,55 @@
 // src/ClientPage.jsx
 // What a client sees at their private link (/c/<token>): a form to send an
-// update, and a status list of what they've asked for: each request's title
+// update (with an optional page and files: screenshots of the issue or
+// project assets), and a status list of what they've asked for: each request's title
 // and where it stands (Up next, In progress, On hold, Done), grouped by
 // project. No notes, descriptions or internal details ever reach this page;
 // /api/client only sends safe fields. No login, no email.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { B, FONT } from "./theme";
 import { label, input, btnBrand, btnLine } from "./ui";
-import { Check, Clock, PauseCircle, Inbox, ChevronDown, ChevronUp } from "lucide-react";
-import { STAGES, stageIndex, CLIENT_STATUS } from "./catalog";
+import { Check, Clock, PauseCircle, Inbox, ChevronDown, ChevronUp, Image as ImageIcon, FileText, X, Paperclip } from "lucide-react";
+import { STAGES, stageIndex, CLIENT_STATUS, UPLOADS, maxBytesFor, formatBytes, isImageType } from "./catalog";
 
 const ERRORS = {
   rate_limited:     "That's a lot of updates in a minute. Wait a moment and try again.",
   message_required: "Write a few words about what you need first.",
   message_too_long: "That message is too long. Try splitting it into two updates.",
   not_found:        "This link isn't active anymore. Please contact Nick for a new one.",
+  too_many_files:   `You can attach up to ${UPLOADS.maxFiles} files to one update.`,
+  file_too_big:     "One of the files is too big. Images can be up to 10 MB and PDFs up to 20 MB.",
+  bad_file_type:    "Files have to be images (PNG, JPEG, WebP, GIF) or PDFs.",
+  bad_files:        "Something's off with the attached files. Remove them and add them again.",
+  unknown_page:     "That page isn't on the list anymore. Refresh and pick it again.",
 };
+
+const PURPOSE_LABEL = { screenshot: "Screenshot", asset: "Project file" };
+
+// Upload one file to its signed URL. True if Storage took it.
+async function put(upload, file) {
+  try {
+    const r = await fetch(upload.url, { method: "PUT", headers: upload.headers, body: file });
+    return r.ok;
+  } catch { return false; }
+}
+
+// Tell the server the uploads are done, so it checks them and starts the
+// drafting. One retry. Returns { ready, missing } or null.
+async function finishUploads(token, letterId) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetch("/api/submit-files", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ token, letterId }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.ok) return { ready: data.ready || 0, missing: data.missing || 0 };
+    } catch { /* try again */ }
+  }
+  return null;
+}
 
 function StageBar({ stage }) {
   const current = stageIndex(stage);
@@ -32,41 +65,122 @@ function StageBar({ stage }) {
   );
 }
 
+function FileList({ files, onRemove, disabled }) {
+  if (!files.length) return null;
+  return (
+    <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+      {files.map(f => (
+        <li key={f.key} style={{ display: "flex", alignItems: "center", gap: 10, background: B.offWhite, border: `1px solid ${B.border}`, padding: "6px 6px 6px 10px" }}>
+          {isImageType(f.file.type) ? <ImageIcon size={18} color={B.accent} aria-hidden="true" /> : <FileText size={18} color={B.accent} aria-hidden="true" />}
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <span style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.file.name}</span>
+            <span style={{ ...label, fontSize: 11 }}>{PURPOSE_LABEL[f.purpose]} · {formatBytes(f.file.size)}</span>
+          </span>
+          <button type="button" onClick={() => onRemove(f.key)} disabled={disabled} aria-label={`Remove ${f.file.name}`}
+            style={{ minWidth: 40, minHeight: 40, border: 0, background: "none", cursor: "pointer", color: B.textSub, display: "inline-flex", alignItems: "center", justifyContent: "center" }}><X size={16} /></button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function UpdateForm({ token, projects, onSent }) {
   const [projectId, setProjectId] = useState(projects.length === 1 ? projects[0].id : "");
+  const [pageId, setPageId]       = useState("");
   const [fromName, setFromName]   = useState("");
   const [message, setMessage]     = useState("");
+  const [files, setFiles]         = useState([]); // { key, file, purpose }
+  const [fileNote, setFileNote]   = useState("");
   const [website, setWebsite]     = useState(""); // honeypot
   const [sending, setSending]     = useState(false);
+  const [progress, setProgress]   = useState("");
   const [error, setError]         = useState("");
+  const shotInput  = useRef(null);
+  const assetInput = useRef(null);
+
+  const project = projects.find(p => p.id === projectId) || null;
+  const pages   = project?.pages || [];
+
+  const addFiles = (purpose) => (e) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = ""; // so picking the same file again still fires
+    const problems = [];
+    const ok = [];
+    for (const file of picked) {
+      if (!UPLOADS.types.includes(file.type)) problems.push(`${file.name} isn't a PNG, JPEG, WebP, GIF or PDF.`);
+      else if (file.size > maxBytesFor(file.type)) problems.push(`${file.name} is too big (${file.type === "application/pdf" ? "PDFs can be up to 20 MB" : "images can be up to 10 MB"}).`);
+      else if (file.size > 0) ok.push(file);
+    }
+    const room = Math.max(0, UPLOADS.maxFiles - files.length);
+    if (ok.length > room) problems.push(`You can attach up to ${UPLOADS.maxFiles} files to one update.`);
+    const added = ok.slice(0, room).map(file => ({ key: crypto.randomUUID(), file, purpose }));
+    setFiles(list => [...list, ...added]);
+    setFileNote(problems.join(" "));
+  };
+  const removeFile = (key) => { setFiles(list => list.filter(f => f.key !== key)); setFileNote(""); };
 
   const send = async (e) => {
     e.preventDefault();
     if (!message.trim()) { setError(ERRORS.message_required); return; }
-    setSending(true); setError("");
+    setSending(true); setError(""); setProgress("");
+    let data;
     try {
       const r = await fetch("/api/submit", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ token, projectId: projectId || null, fromName, message, website }),
+        body:    JSON.stringify({
+          token, projectId: projectId || null, pageId: pageId || null, fromName, message, website,
+          files: files.map(f => ({ name: f.file.name, type: f.file.type, size: f.file.size, purpose: f.purpose })),
+        }),
       });
-      const data = await r.json().catch(() => ({}));
+      data = await r.json().catch(() => ({}));
       if (!r.ok || !data.ok) throw new Error(data.error || "save_failed");
-      onSent({ message: message.trim(), project: projects.find(p => p.id === projectId) || null });
     } catch (err) {
       setError(ERRORS[err.message] || "Something went wrong and your update wasn't sent. Please try again.");
       setSending(false);
+      return;
     }
+
+    // The update is saved. Now the files, straight to storage.
+    let sent = 0;
+    let failed = data.filesFailed ? files.length : 0;
+    const uploads = Array.isArray(data.uploads) ? data.uploads : [];
+    if (uploads.length) {
+      let done = 0;
+      setProgress(`Uploading files: 0 of ${uploads.length}`);
+      const results = await Promise.all(uploads.map(async (u, i) => {
+        const ok = await put(u, files[i].file);
+        done += 1;
+        setProgress(`Uploading files: ${done} of ${uploads.length}`);
+        return ok;
+      }));
+      setProgress("Finishing up…");
+      const checked = await finishUploads(token, data.id);
+      sent   = checked ? checked.ready : results.filter(Boolean).length;
+      failed = checked ? checked.missing : results.filter(ok => !ok).length;
+    }
+    onSent({ message: message.trim(), project, files: sent, failedFiles: failed });
   };
+
+  const fileButton = { ...btnLine, minHeight: 40, fontSize: 12, textTransform: "none", letterSpacing: 0 };
 
   return (
     <form onSubmit={send} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {projects.length > 1 && (
         <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <span style={label}>Which project?</span>
-          <select style={input} value={projectId} onChange={e => setProjectId(e.target.value)}>
+          <select style={input} value={projectId} onChange={e => { setProjectId(e.target.value); setPageId(""); }}>
             <option value="">Not sure / general</option>
             {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
+      {pages.length > 0 && (
+        <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={label}>Which page? (optional)</span>
+          <select style={input} value={pageId} onChange={e => setPageId(e.target.value)}>
+            <option value="">Not sure</option>
+            {pages.map(pg => <option key={pg.id} value={pg.id}>{pg.name}</option>)}
           </select>
         </label>
       )}
@@ -76,6 +190,24 @@ function UpdateForm({ token, projects, onSent }) {
           placeholder="Describe the change in your own words. For example: can we swap the photo at the top of the homepage?"
           style={{ ...input, resize: "vertical", lineHeight: 1.5 }} />
       </label>
+
+      <fieldset style={{ border: `1.5px dashed ${B.border}`, borderRadius: 4, margin: 0, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+        <legend style={{ ...label, padding: "0 4px", display: "inline-flex", alignItems: "center", gap: 4 }}><Paperclip size={12} aria-hidden="true" />Attach files (optional)</legend>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" style={fileButton} disabled={sending || files.length >= UPLOADS.maxFiles} onClick={() => shotInput.current?.click()}>
+            <ImageIcon size={15} aria-hidden="true" />Screenshot of the issue
+          </button>
+          <button type="button" style={fileButton} disabled={sending || files.length >= UPLOADS.maxFiles} onClick={() => assetInput.current?.click()}>
+            <FileText size={15} aria-hidden="true" />Project file: style guide, mockup, logo
+          </button>
+          <input ref={shotInput} type="file" accept={UPLOADS.images} multiple hidden onChange={addFiles("screenshot")} />
+          <input ref={assetInput} type="file" accept={UPLOADS.any} multiple hidden onChange={addFiles("asset")} />
+        </div>
+        <span style={{ fontSize: 13, color: B.textSub }}>Images or PDFs. Up to {UPLOADS.maxFiles} files; images up to 10 MB, PDFs up to 20 MB.</span>
+        <FileList files={files} onRemove={removeFile} disabled={sending} />
+        {fileNote && <div role="alert" style={{ fontSize: 14, color: B.redText }}>{fileNote}</div>}
+      </fieldset>
+
       <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <span style={label}>Your name (optional)</span>
         <input style={input} value={fromName} onChange={e => setFromName(e.target.value)} maxLength={100} autoComplete="name" />
@@ -85,9 +217,12 @@ function UpdateForm({ token, projects, onSent }) {
         <label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} /></label>
       </div>
       {error && <div role="alert" style={{ background: B.redBg, color: B.redText, padding: "10px 14px", borderRadius: 4, fontSize: 15 }}>{error}</div>}
-      <button type="submit" style={{ ...btnBrand, alignSelf: "flex-start", opacity: sending ? 0.7 : 1 }} disabled={sending}>
-        {sending ? "Sending…" : "Send update"}
-      </button>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <button type="submit" style={{ ...btnBrand, opacity: sending ? 0.7 : 1 }} disabled={sending}>
+          {sending ? "Sending…" : "Send update"}
+        </button>
+        {progress && <span role="status" style={{ fontSize: 14, color: B.textSub }}>{progress}</span>}
+      </div>
     </form>
   );
 }
@@ -276,7 +411,14 @@ export default function ClientPage({ token }) {
     {sent ? (
       <section aria-live="polite" style={{ background: B.white, border: `2px solid ${B.accent}`, padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
         <h2 style={{ margin: 0, fontFamily: FONT.display, fontWeight: 400, fontSize: 26, color: B.accent }}>Got it. Thanks!</h2>
-        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Your update reached Nick{sent.project ? ` for ${sent.project.name}` : ""}. You'll see it under “Just received” below until he adds it to the list.</p>
+        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+          Your update reached Nick{sent.project ? ` for ${sent.project.name}` : ""}{sent.files ? `, with ${sent.files === 1 ? "1 file" : `${sent.files} files`}` : ""}. You'll see it under “Just received” below until he adds it to the list.
+        </p>
+        {sent.failedFiles > 0 && (
+          <div role="alert" style={{ background: B.redBg, color: B.redText, padding: "10px 14px", borderRadius: 4, fontSize: 15, lineHeight: 1.5 }}>
+            {sent.failedFiles === 1 ? "1 file didn't upload." : `${sent.failedFiles} files didn't upload.`} Your message still went through. Try sending {sent.failedFiles === 1 ? "it" : "them"} again in a new update.
+          </div>
+        )}
         <button type="button" style={{ ...btnLine, alignSelf: "flex-start" }} onClick={() => { setSent(null); setFormOpen(true); }}>Send another update</button>
       </section>
     ) : (

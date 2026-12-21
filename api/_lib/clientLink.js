@@ -21,6 +21,14 @@ export async function projectsForClient(db, clientId) {
     .sort((a, b) => (a.issueNo || 0) - (b.issueNo || 0));
 }
 
+// A project's page list as the client may see it: id and name, nothing else.
+export function pagesForClient(project) {
+  return (Array.isArray(project.pages) ? project.pages : [])
+    .filter(pg => typeof pg?.id === "string" && typeof pg?.name === "string" && pg.name.trim())
+    .slice(0, 50)
+    .map(pg => ({ id: pg.id, name: pg.name.trim().slice(0, 80) }));
+}
+
 // Whether a client sees a panel on their page. Panels made from one of the
 // client's own letters show by default; panels the owner adds by hand stay
 // hidden. Either way, the owner's "Show to client" switch decides once it's

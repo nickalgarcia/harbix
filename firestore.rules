@@ -56,7 +56,9 @@ service cloud.firestore {
         && (!("pageUrl" in d) || d.pageUrl == null || (d.pageUrl is string && d.pageUrl.size() <= 500))
         && (!("why" in d) || d.why == null || (d.why is string && d.why.size() <= 300))
         // Rough size: Quick fix / Half day / Bigger. Never shown to the client.
-        && (!("size" in d) || d.size == null || d.size in ["quick", "half", "bigger"]);
+        && (!("size" in d) || d.size == null || d.size in ["quick", "half", "bigger"])
+        // When the status last changed ("on hold since…" on the pull list).
+        && (!("statusAt" in d) || d.statusAt == null || d.statusAt is timestamp);
     }
     // A panel can only sit under one of its own client's issues, so moving
     // it to an issue can never move it into another client's box.
@@ -138,6 +140,15 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 80
         && request.resource.data.stage in ["script", "pencils", "inks", "colors", "letters", "onstands"]
         && validSite();
+    }
+
+    // ── Summaries (AI) ──────────────────────────────────────
+    // The pull list's summary line ("pull-list") and each client's
+    // "Previously on…" recap ("client-<id>"). Written by /api/assist with
+    // the Admin SDK only; the owner reads them.
+    match /summaries/{summaryId} {
+      allow read: if isOwner();
+      allow write: if false;
     }
 
     // ── Legacy Harbix tickets: owner only ───────────────────

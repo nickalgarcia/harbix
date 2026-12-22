@@ -4,7 +4,7 @@
 // long boxes read the same data.
 
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { auth, db } from "./firebase";
 
 // Rows of a collection ordered by createdAt.
@@ -58,6 +58,44 @@ export function useNotes(panelId) {
     );
   }, [panelId]);
   return state.panelId === panelId ? state : { rows: null, error: false };
+}
+
+// Every client's panels, live, for the pull list. rows: null while loading.
+export function useAllPanels() {
+  const [state, setState] = useState({ rows: null, error: false });
+  useEffect(() => onSnapshot(collection(db, "panels"),
+    snap => setState({ rows: snap.docs.map(d => ({ id: d.id, ...d.data() })), error: false }),
+    err  => { console.error("all panels listener error:", err); setState({ rows: null, error: true }); },
+  ), []);
+  return state;
+}
+
+// One saved AI summary (summaries/{id}), live.
+// data: undefined while loading, null when there's none yet.
+export function useSummary(id) {
+  const [state, setState] = useState({ id: null, data: undefined, error: false });
+  useEffect(() => {
+    if (!id) return;
+    return onSnapshot(doc(db, "summaries", id),
+      snap => setState({ id, data: snap.exists() ? snap.data() : null, error: false }),
+      err  => { console.error("summary listener error:", err); setState({ id, data: null, error: true }); },
+    );
+  }, [id]);
+  return state.id === id ? state : { data: undefined, error: false };
+}
+
+// The owner's AI helper (api/assist.js). Throws an Error whose message is
+// the server's error code.
+export async function assist(body) {
+  const token = await auth.currentUser?.getIdToken();
+  const res = await fetch("/api/assist", {
+    method:  "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body:    JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) throw new Error(data.error || `http_${res.status}`);
+  return data;
 }
 
 // ── Signed links to letter attachments ────────────────────────

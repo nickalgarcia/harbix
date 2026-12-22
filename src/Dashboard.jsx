@@ -1,14 +1,26 @@
 // src/Dashboard.jsx
-// The owner's dashboard shell: header with the New mail tray, and one
-// client's long box at a time. Which client (and tab) is open lives in the
-// URL; the tray catches new letters from every client.
+// The owner's dashboard shell: header with Paste anything and the New mail
+// tray, then either home (the pull list and every long box, at "/") or one
+// client's long box. Which client (and tab) is open lives in the URL; the
+// tray catches new letters from every client. N opens Paste anything.
 
 import { useEffect, useMemo, useState } from "react";
+import { ClipboardPaste } from "lucide-react";
 import { B, FONT, PhaselineLogo, Avatar } from "./theme";
 import { useCollection, isUnread } from "./data";
 import { useRoute } from "./route";
 import LongBoxes from "./LongBoxes";
+import PullList from "./PullList";
+import PasteAnything from "./PasteAnything";
 import MailTray from "./MailTray";
+
+// N opens Paste anything, unless you're typing, holding a modifier, or a
+// dialog (a drawer, this one) is already open.
+function isTyping(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
 
 export default function Dashboard({ owner, onLogout }) {
   const { rows: clients,  error: clientsError }  = useCollection("clients");
@@ -28,22 +40,22 @@ export default function Dashboard({ owner, onLogout }) {
     return counts;
   }, [unread]);
 
-  // The box to open on landing or from the logo: the first active client
-  // with new mail, else the first active client, else the first.
-  // null until clients and letters are both in.
-  const landing = useMemo(() => {
-    if (unread === null || clients === null) return null;
-    return (clients.find(c => c.active !== false && unreadByClient[c.id])
-      || clients.find(c => c.active !== false) || clients[0])?.id ?? null;
-  }, [clients, unread, unreadByClient]);
-
   // The open client lives in the URL (/box/<id>/<tab>), so a refresh or a
-  // saved link opens the same one. At "/" pick the landing box once clients
-  // and letters are both in, and put it in the URL without a history entry.
+  // saved link opens the same one. "/" is home: the pull list.
   const [route, go] = useRoute();
+
+  const [pasting, setPasting] = useState(false);
   useEffect(() => {
-    if (!route.clientId && landing) go({ clientId: landing }, { replace: true });
-  }, [route.clientId, landing, go]);
+    const onKey = (e) => {
+      if (e.key !== "n" && e.key !== "N") return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTyping(e.target)) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      setPasting(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   // A letter opened from the tray or from a panel. `n` changes on every
   // click, so opening the same letter twice still scrolls to it.
@@ -63,13 +75,20 @@ export default function Dashboard({ owner, onLogout }) {
     <div style={{ minHeight: "100vh", background: B.offWhite, color: B.text, fontFamily: FONT.body }}>
       <header style={{ background: B.text, padding: "0 var(--pl-gutter)" }}>
         <div style={{ minHeight: 60, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => landing && go({ clientId: landing, tab: "panels", issue: null, panel: null })} aria-label="Phaseline home"
+          <button type="button" onClick={() => go({ clientId: null })} aria-label="Phaseline home: pull list"
             style={{ background: "none", border: 0, padding: 0, minHeight: 44, cursor: "pointer" }}>
             <PhaselineLogo dark size="sm" />
           </button>
           {/* marginLeft auto keeps this group on the right when the header
               wraps on a phone, so the tray opens inside the screen. */}
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
+            <button type="button" onClick={() => setPasting(true)} aria-keyshortcuts="N" title="Paste an email, text or call notes (N)"
+              style={{ minHeight: 44, padding: "0 12px", border: 0, background: pasting ? "rgba(255,255,255,0.1)" : "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 8,
+                color: B.white, fontFamily: FONT.lettering, fontWeight: 700, fontSize: 15, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+              <ClipboardPaste size={17} aria-hidden="true" />
+              Paste
+              <kbd aria-hidden="true" style={{ minWidth: 20, height: 20, padding: "0 5px", border: "1.5px solid rgba(255,255,255,0.5)", borderRadius: 3, fontFamily: FONT.body, fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", color: "rgba(255,255,255,0.8)" }}>N</kbd>
+            </button>
             <MailTray letters={unread} clients={clients} error={lettersError} onOpen={openLetter} />
             <button type="button" onClick={onLogout} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: 0, cursor: "pointer", minHeight: 44, padding: "0 8px", color: "rgba(255,255,255,0.75)", fontFamily: FONT.body, fontSize: 13 }}>
               {owner?.photo
@@ -82,10 +101,21 @@ export default function Dashboard({ owner, onLogout }) {
       </header>
 
       <main style={{ padding: "0 var(--pl-gutter) 64px" }}>
-        <LongBoxes clients={clients} projects={projects} letters={letters} unreadByClient={unreadByClient}
-          boxesError={clientsError || projectsError} lettersError={lettersError}
-          route={route} go={go} onSelect={selectClient} onOpenLetter={openLetter} focus={focus} />
+        {route.clientId ? (
+          <LongBoxes clients={clients} projects={projects} letters={letters} unreadByClient={unreadByClient}
+            boxesError={clientsError || projectsError} lettersError={lettersError}
+            route={route} go={go} onSelect={selectClient} onOpenLetter={openLetter} focus={focus} />
+        ) : (
+          <PullList clients={clients} projects={projects} unreadByClient={unreadByClient} error={clientsError || projectsError}
+            onSelect={selectClient} onOpenPanel={(clientId, panel) => go({ clientId, tab: "panels", issue: null, panel })} />
+        )}
       </main>
+
+      {pasting && (
+        <PasteAnything clients={clients} projects={projects} defaultClientId={route.clientId}
+          onClose={() => setPasting(false)}
+          onSaved={(clientId, panel) => { setPasting(false); go({ clientId, tab: "panels", issue: null, panel }); }} />
+      )}
 
       <footer style={{ textAlign: "center", padding: "0 0 28px", fontFamily: FONT.lettering, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", color: B.muted }}>
         Printed on Floor 88

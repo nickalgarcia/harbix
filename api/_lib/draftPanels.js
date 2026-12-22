@@ -125,7 +125,7 @@ const handledDrafts = (letter) => (letter.ai?.drafts || []).filter(d => d.state 
 const pagesOf = (project) => (Array.isArray(project?.pages) ? project.pages : [])
   .filter(pg => typeof pg?.name === "string" && typeof pg?.path === "string");
 
-function issueBlock(p) {
+export function issueBlock(p) {
   const lines = [`<issue id="${escapeXml(p.id)}" number="${escapeXml(p.issueNo ?? "?")}" name="${escapeXml(p.name)}" stage="${escapeXml(p.stage)}">`];
   if (p.tagline)    lines.push(`tagline: ${escapeXml(p.tagline)}`);
   if (p.liveUrl)    lines.push(`live_url: ${escapeXml(p.liveUrl)}`);
@@ -139,7 +139,7 @@ function issueBlock(p) {
 }
 
 // The client's unfinished panels, for the duplicate check.
-function openPanelsBlock(open, projects) {
+export function openPanelsBlock(open, projects) {
   if (!open.length) return "<open_panels>\n(none)\n</open_panels>\n\n";
   const lines = open.map(p => {
     const issue = projects.find(x => x.id === p.projectId);
@@ -250,7 +250,7 @@ function resolvePage(project, rawPath, letter) {
 }
 
 // Keep only well-formed drafts, and only issue ids that belong to this client.
-function cleanDrafts(raw, projects, fallbackProjectId, letter, open = []) {
+export function cleanDrafts(raw, projects, fallbackProjectId, letter, open = []) {
   const ids = new Set(projects.map(p => p.id));
   const openById = new Map(open.map(p => [p.id, p]));
   const single = projects.length === 1 ? projects[0].id : null;
@@ -340,7 +340,7 @@ export async function proposeDrafts(letter, projects, shots = { images: [], skip
 }
 
 // The client's unfinished panels, most recently touched first.
-async function loadOpenPanels(db, clientId) {
+export async function loadOpenPanels(db, clientId) {
   const snap = await db.collection("panels").where("clientId", "==", clientId).get();
   const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
   return snap.docs

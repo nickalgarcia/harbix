@@ -11,13 +11,15 @@
 //   Settings name, contact, cover ink, private link, archive
 //
 // The open client, tab, issue filter and panel live in the URL (see
-// route.js), and every tab reads only that client's rows.
+// route.js), and every tab reads only that client's rows. The Panels tab
+// opens with "Previously on…", a short saved AI recap of the last 30 days.
+// Home ("/") is the pull list (PullList.jsx), not a box.
 
 import { useEffect, useState } from "react";
 import {
   collection, addDoc, updateDoc, doc, serverTimestamp,
 } from "firebase/firestore";
-import { Plus, Globe } from "lucide-react";
+import { Plus, Globe, History } from "lucide-react";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, h2, input, btnInk, btnLine } from "./ui";
@@ -32,6 +34,7 @@ import IssueContext from "./IssueContext";
 import ClientSwitcher from "./ClientSwitcher";
 import ShareLink from "./ShareLink";
 import SectionHead from "./SectionHead";
+import Summary from "./Summary";
 
 // ── Data ──────────────────────────────────────────────────────
 // Run a Firestore write; on failure, log it and tell the owner.
@@ -45,7 +48,7 @@ async function tryWrite(what, fn) {
 }
 
 // ── New client form ───────────────────────────────────────────
-function NewClientForm({ usedInks, onCreated, onCancel }) {
+export function NewClientForm({ usedInks, onCreated, onCancel }) {
   const firstFree = COVER_INKS.find(i => !usedInks.includes(i.key))?.key || COVER_INKS[0].key;
   const [name, setName]       = useState("");
   const [contact, setContact] = useState("");
@@ -346,6 +349,13 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
 
       <div style={{ paddingTop: 24, display: "flex", flexDirection: "column", gap: 24 }}>
         {newClientForm}
+
+        {route.tab === "panels" && (
+          <Summary key={`recap-${clientId}`} summaryId={`client-${clientId}`} action="recap" clientId={clientId} heading="Previously on…" icon={History}
+            emptyText="No recap yet."
+            changedSince={(at) => myLetters.some(l => (l.createdAt?.toMillis?.() ?? 0) > at)
+              || (panels || []).some(p => (p.updatedAt?.toMillis?.() ?? 0) > at || (p.createdAt?.toMillis?.() ?? 0) > at)} />
+        )}
 
         {route.tab === "panels" && (
           <PanelList key={clientId} client={selected} ink={ink} projects={mine} panels={panels} error={panelsError}

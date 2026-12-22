@@ -62,6 +62,7 @@ function NewPanelForm({ clientId, projects, defaultIssue, onCreated, onCancel })
         type,
         urgency,
         status:          "todo",
+        statusAt:        serverTimestamp(),
         visibleToClient: false,
         sourceLetterId:  null,
         noteCount:       0,

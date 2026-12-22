@@ -5,7 +5,7 @@
 //
 //   /box/<clientId>/<tab>?issue=<projectId>&panel=<panelId>
 //
-// tab is one of TABS. "/" means "pick a landing box" (the Dashboard does).
+// tab is one of TABS. "/" is home: the pull list and every long box.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 

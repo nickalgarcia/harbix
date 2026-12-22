@@ -69,6 +69,7 @@ function accept(letter, draft) {
       type:            draft.type,
       urgency:         draft.urgency,
       status:          "todo",
+      statusAt:        serverTimestamp(),
       visibleToClient: false,
       sourceLetterId:  letter.id,
       noteCount:       0,

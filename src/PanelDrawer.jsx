@@ -48,7 +48,8 @@ function StatusPicker({ panel }) {
   const setStatus = (status) => status !== panel.status && tryWrite("change the status", () =>
     // doneAt is the "Finished" date on the client's page. updatedAt can't be:
     // notes and edits bump it long after the work is done.
-    updateDoc(doc(db, "panels", panel.id), { status, doneAt: status === "done" ? serverTimestamp() : null, updatedAt: serverTimestamp() }));
+    // statusAt: when it got this status ("on hold since…" on the pull list).
+    updateDoc(doc(db, "panels", panel.id), { status, statusAt: serverTimestamp(), doneAt: status === "done" ? serverTimestamp() : null, updatedAt: serverTimestamp() }));
   return (
     <div role="radiogroup" aria-label="Status" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", border: `2px solid ${B.text}`, borderRadius: 3 }}>
       {PANEL_STATUS.map((s, i) => {

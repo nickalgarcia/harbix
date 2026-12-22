@@ -2,12 +2,14 @@
 // A client's Letters tab: the updates they sent through their private link,
 // newest first. Letters that still need you (unread, or drafts waiting) show
 // in full with the "Editor's reply" (AI-drafted panels to accept, edit or
-// dismiss). Handled letters fold into one line each under Earlier mail, and
+// dismiss, or add as a note to an open panel). If the AI asked the client a
+// follow-up question, the question and their answer show under the letter.
+// Handled letters fold into one line each under Earlier mail, and
 // archived ones into their own fold. Letters from every client are triaged
 // in the header's New mail tray.
 
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Paperclip } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Paperclip, CornerDownRight } from "lucide-react";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
@@ -24,8 +26,30 @@ const hasPending = (l) => l.ai?.status === "pending" || (l.ai?.drafts || []).som
 const needsYou   = (l) => l.status !== "archived" && (isUnread(l) || hasPending(l));
 
 function summary(letter) {
-  const added = (letter.ai?.drafts || []).filter(d => d.state === "accepted").length;
-  return added ? `${added} ${added === 1 ? "panel" : "panels"} added` : "No panels";
+  const drafts = letter.ai?.drafts || [];
+  const added  = drafts.filter(d => d.state === "accepted").length;
+  const noted  = drafts.filter(d => d.state === "noted").length;
+  const parts  = [];
+  if (added) parts.push(`${added} ${added === 1 ? "panel" : "panels"} added`);
+  if (noted) parts.push(`${noted} ${noted === 1 ? "note" : "notes"} added`);
+  return parts.join(" · ") || "No panels";
+}
+
+// The follow-up question the AI asked the client, and what they said.
+function FollowUp({ followUp }) {
+  if (!followUp?.question) return null;
+  const answer = followUp.answer
+    ? <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>“{followUp.answer}”</p>
+    : <span style={{ fontSize: 14, color: B.textSub }}>{followUp.skipped ? "They skipped it." : "No answer yet."}</span>;
+  return (
+    <div style={{ display: "flex", gap: 8, borderLeft: `3px solid ${B.border}`, paddingLeft: 10 }}>
+      <CornerDownRight size={15} color={B.textSub} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <span style={{ ...label, fontSize: 11 }}>Follow-up asked: <span style={{ textTransform: "none", letterSpacing: 0, fontFamily: "inherit" }}>{followUp.question}</span></span>
+        {answer}
+      </div>
+    </div>
+  );
 }
 
 async function setStatus(id, status) {
@@ -37,7 +61,7 @@ async function setStatus(id, status) {
   }
 }
 
-function Letter({ letter, ink, projects, focused, onOpenPanel, onFold }) {
+function Letter({ letter, ink, projects, panels, focused, onOpenPanel, onFold }) {
   const isNew = isUnread(letter);
   return (
     <article id={`letter-${letter.id}`} tabIndex={-1}
@@ -50,6 +74,7 @@ function Letter({ letter, ink, projects, focused, onOpenPanel, onFold }) {
       <p style={{ margin: 0, fontSize: 17, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
         “{letter.message}”{letter.fromName ? <span style={{ color: B.textSub }}> — {letter.fromName}</span> : null}
       </p>
+      <FollowUp followUp={letter.followUp} />
       <Attachments files={letter.attachments} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {letter.status !== "read" && letter.status !== "archived" && (
@@ -60,7 +85,7 @@ function Letter({ letter, ink, projects, focused, onOpenPanel, onFold }) {
           : <button type="button" style={btnLine} onClick={() => setStatus(letter.id, "read")}>Unarchive</button>}
         {onFold && <button type="button" style={{ ...btnLine, border: 0 }} onClick={onFold}><ChevronUp size={15} />Fold</button>}
       </div>
-      <EditorsReply letter={letter} projects={projects} onOpenPanel={onOpenPanel} />
+      <EditorsReply letter={letter} projects={projects} panels={panels} onOpenPanel={onOpenPanel} />
     </article>
   );
 }
@@ -97,7 +122,7 @@ function FoldedLetter({ letter, ink, onOpen }) {
 // opening the same letter twice still finds it.
 // onOpenPanel(id): open a panel made from one of these letters.
 // The parent remounts this (via key) per client.
-export default function ClientLetters({ client, ink, letters, error, projects, focusId, focusN, onOpenPanel }) {
+export default function ClientLetters({ client, ink, letters, error, projects, panels, focusId, focusN, onOpenPanel }) {
   // A letter that needed you stays in the list until you leave the tab, so
   // Mark read or accepting the last draft doesn't fold it away mid-read.
   const [stay, setStay] = useState(() => new Set(letters.filter(needsYou).map(l => l.id)));
@@ -136,7 +161,7 @@ export default function ClientLetters({ client, ink, letters, error, projects, f
   }, [focusId, focusN]);
 
   const renderFoldable = (l) => openIds.has(l.id)
-    ? <li key={l.id}><Letter letter={l} ink={ink} projects={projects} focused={l.id === focusId} onOpenPanel={onOpenPanel} onFold={() => fold(l.id)} /></li>
+    ? <li key={l.id}><Letter letter={l} ink={ink} projects={projects} panels={panels} focused={l.id === focusId} onOpenPanel={onOpenPanel} onFold={() => fold(l.id)} /></li>
     : <FoldedLetter key={l.id} letter={l} ink={ink} onOpen={() => unfold(l.id)} />;
 
   const list = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 };
@@ -164,7 +189,7 @@ export default function ClientLetters({ client, ink, letters, error, projects, f
           <span style={{ ...label, color: B.text, fontSize: 14 }}>Needs you · {attention.filter(needsYou).length}</span>
           {attention.length === 0
             ? <div style={{ fontSize: 14, color: B.textSub }}>All caught up with {client.name}.</div>
-            : <ul style={{ ...list, gap: 12 }}>{attention.map(l => <li key={l.id}><Letter letter={l} ink={ink} projects={projects} focused={l.id === focusId} onOpenPanel={onOpenPanel} /></li>)}</ul>}
+            : <ul style={{ ...list, gap: 12 }}>{attention.map(l => <li key={l.id}><Letter letter={l} ink={ink} projects={projects} panels={panels} focused={l.id === focusId} onOpenPanel={onOpenPanel} /></li>)}</ul>}
         </div>
       )}
 

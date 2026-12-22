@@ -59,7 +59,7 @@ export default async function handler(req, res) {
     });
 
     if (first && process.env.ANTHROPIC_API_KEY) {
-      waitUntil(autoDraft(db, letterId, client.id));
+      waitUntil(autoDraft(db, letterId, client.id, { ask: true }));
     }
     return res.status(200).json({ ok: true, ...count(checked) });
   } catch (err) {

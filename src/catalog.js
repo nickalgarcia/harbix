@@ -48,6 +48,12 @@ export const URGENCY = [
   { key: "normal", label: "Normal" },
   { key: "urgent", label: "Urgent" },
 ];
+// Rough size of a panel. The AI guesses on drafts; the owner can change it.
+export const SIZES = [
+  { key: "quick",  label: "Quick fix" },
+  { key: "half",   label: "Half day" },
+  { key: "bigger", label: "Bigger" },
+];
 export const PANEL_STATUS = [
   { key: "todo",    label: "To do" },
   { key: "doing",   label: "In progress" },

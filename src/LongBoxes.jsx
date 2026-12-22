@@ -370,7 +370,7 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
 
         {route.tab === "letters" && (
           <ClientLetters key={clientId} client={selected} ink={ink}
-            letters={myLetters} error={lettersError} projects={mine} focusId={focus.id} focusN={focus.n}
+            letters={myLetters} error={lettersError} projects={mine} panels={panels} focusId={focus.id} focusN={focus.n}
             onOpenPanel={(id) => go({ tab: "panels", panel: id })} />
         )}
 

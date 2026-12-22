@@ -108,7 +108,7 @@ export default async function handler(req, res) {
     // the function alive on Vercel; the client never waits on the AI. With
     // files, /api/submit-files starts it once they're in.
     if (aiOn && attachments.length === 0) {
-      waitUntil(autoDraft(db, ref.id, client.id));
+      waitUntil(autoDraft(db, ref.id, client.id, { ask: true }));
     }
 
     return res.status(200).json({ ok: true, id: ref.id, uploads, filesFailed });

@@ -1,6 +1,6 @@
 // src/PanelDrawer.jsx
 // A panel opened like a ticket: a drawer from the right with its status,
-// editable details (title, description, type, urgency, issue, page), the
+// editable details (title, description, type, urgency, size, issue, page), the
 // letter it came from with its attachments, and a dated notes log. Notes are for what happens off the app:
 // a client emails, texts or calls with an update and it goes on the panel,
 // tagged with where it came from.
@@ -17,7 +17,7 @@ import { label, input, btnInk, btnLine, btnBrand } from "./ui";
 import { useNotes } from "./data";
 import { useLeaveGuard } from "./route";
 import { timeAgo } from "./time";
-import { PANEL_TYPES, PANEL_STATUS, URGENCY, NOTE_SOURCES, CLIENT_STATUS, labelFor, issueLabel, todayISO, formatDay, shownToClient, pagesOf, pageUrlFor, matchPage } from "./catalog";
+import { PANEL_TYPES, PANEL_STATUS, URGENCY, SIZES, NOTE_SOURCES, CLIENT_STATUS, labelFor, issueLabel, todayISO, formatDay, shownToClient, pagesOf, pageUrlFor, matchPage } from "./catalog";
 import Attachments from "./Attachments";
 import { PageLine } from "./EditorsReply";
 
@@ -37,7 +37,7 @@ async function tryWrite(what, fn) {
   }
 }
 
-const editable = (p) => ({ title: p.title || "", details: p.details || "", type: p.type, urgency: p.urgency, projectId: p.projectId || "", pageName: p.pageName || "", pageUrl: p.pageUrl || "" });
+const editable = (p) => ({ title: p.title || "", details: p.details || "", type: p.type, urgency: p.urgency, size: p.size || "", projectId: p.projectId || "", pageName: p.pageName || "", pageUrl: p.pageUrl || "" });
 
 // The page picker's value: a page-list id, "" for no page, or KEEP for a
 // page that isn't on the issue's list.
@@ -284,6 +284,7 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
       details:   form.details.trim().slice(0, 2000),
       type:      form.type,
       urgency:   form.urgency,
+      size:      form.size || null,
       projectId: form.projectId || null,
       pageName:  form.pageName ? form.pageName.slice(0, 120) : null,
       pageUrl:   form.pageUrl ? form.pageUrl.slice(0, 500) : null,
@@ -356,6 +357,13 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
                 <span style={label}>Urgency</span>
                 <select value={form.urgency} onChange={set("urgency")} style={input}>
                   {URGENCY.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+                </select>
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span style={label}>Size</span>
+                <select value={form.size} onChange={set("size")} style={input}>
+                  <option value="">Not sized</option>
+                  {SIZES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
               </label>
               {(pages.length > 0 || form.pageName) && (

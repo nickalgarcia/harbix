@@ -5,6 +5,9 @@
 // and where it stands (Up next, In progress, On hold, Done), grouped by
 // project. No notes, descriptions or internal details ever reach this page;
 // /api/client only sends safe fields. No login, no email.
+// After a send, if the AI found the update too vague to act on, the
+// confirmation shows one follow-up question (skippable); the answer is
+// saved on the same update (/api/follow-up).
 
 import { useEffect, useRef, useState } from "react";
 import { B, FONT } from "./theme";
@@ -25,6 +28,92 @@ const ERRORS = {
 };
 
 const PURPOSE_LABEL = { screenshot: "Screenshot", asset: "Project file" };
+
+// How long the confirmation keeps checking for a follow-up question, and how often.
+const ASK_WAIT_MS  = 30_000;
+const ASK_EVERY_MS = 2_500;
+const MAX_ANSWER   = 1000;
+
+const ANSWER_ERRORS = {
+  answer_required:  "Write a few words first, or skip it.",
+  answer_too_long:  `Keep it under ${MAX_ANSWER} characters.`,
+  already_answered: "This one's already been answered. Thanks!",
+  too_late:         "This question has expired. Send a new update if there's more to add.",
+  rate_limited:     "Wait a moment and try again.",
+};
+
+// The one follow-up question for a just-sent update, if there is one.
+// Shows nothing while it checks, or when there's nothing to ask.
+function FollowUpQuestion({ token, letterId }) {
+  const [phase, setPhase]       = useState("waiting"); // waiting | ask | sending | answered | done
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer]     = useState("");
+  const [error, setError]       = useState("");
+
+  useEffect(() => {
+    if (!letterId) return;
+    let alive = true;
+    let timer;
+    const until = Date.now() + ASK_WAIT_MS;
+    const check = async () => {
+      try {
+        const r = await fetch(`/api/follow-up?token=${encodeURIComponent(token)}&letterId=${encodeURIComponent(letterId)}`);
+        const data = await r.json().catch(() => ({}));
+        if (!alive) return;
+        if (r.ok && data.status === "ask" && data.question) { setQuestion(data.question); setPhase("ask"); return; }
+        if (r.ok && data.status === "none") { setPhase("done"); return; }
+      } catch { /* keep trying until the wait is up */ }
+      if (!alive) return;
+      if (Date.now() < until) timer = setTimeout(check, ASK_EVERY_MS);
+      else setPhase("done");
+    };
+    timer = setTimeout(check, ASK_EVERY_MS);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [token, letterId]);
+
+  const send = async (skip) => {
+    if (!skip && !answer.trim()) { setError(ANSWER_ERRORS.answer_required); return; }
+    setPhase("sending"); setError("");
+    try {
+      const r = await fetch("/api/follow-up", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify(skip ? { token, letterId, skip: true } : { token, letterId, answer }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (skip) { setPhase("done"); return; }
+      if (r.ok && data.ok) { setPhase("answered"); return; }
+      if (data.error === "already_answered" || data.error === "too_late") { setError(ANSWER_ERRORS[data.error]); setPhase("done"); return; }
+      setError(ANSWER_ERRORS[data.error] || "That didn't go through. Try again.");
+      setPhase("ask");
+    } catch {
+      if (skip) { setPhase("done"); return; }
+      setError("That didn't go through. Try again.");
+      setPhase("ask");
+    }
+  };
+
+  if (phase === "answered") {
+    return <p style={{ margin: 0, fontSize: 15, color: B.accent, display: "flex", gap: 6, alignItems: "center" }}><Check size={16} aria-hidden="true" />Thanks, that helps. Nick will see your answer with your update.</p>;
+  }
+  if (phase === "done") return error ? <p style={{ margin: 0, fontSize: 15, color: B.textSub }}>{error}</p> : null;
+  if (phase === "waiting") return null;
+
+  const busy = phase === "sending";
+  return (
+    <div role="group" aria-labelledby="pl-followup" style={{ borderTop: `1px solid ${B.border}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+      <span id="pl-followup" style={{ ...label, color: B.text }}>One quick question</span>
+      <p style={{ margin: 0, fontSize: 17, lineHeight: 1.5, fontWeight: 600 }}>{question}</p>
+      <textarea aria-label="Your answer" value={answer} onChange={e => setAnswer(e.target.value)} rows={3} maxLength={MAX_ANSWER} disabled={busy}
+        style={{ ...input, resize: "vertical", lineHeight: 1.5 }} />
+      {error && <div role="alert" style={{ fontSize: 14, color: B.redText }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" style={{ ...btnBrand, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={() => send(false)}>{busy ? "Sending…" : "Send answer"}</button>
+        <button type="button" style={btnLine} disabled={busy} onClick={() => send(true)}>Skip</button>
+      </div>
+    </div>
+  );
+}
 
 // Upload one file to its signed URL. True if Storage took it.
 async function put(upload, file) {
@@ -160,7 +249,7 @@ function UpdateForm({ token, projects, onSent }) {
       sent   = checked ? checked.ready : results.filter(Boolean).length;
       failed = checked ? checked.missing : results.filter(ok => !ok).length;
     }
-    onSent({ message: message.trim(), project, files: sent, failedFiles: failed });
+    onSent({ letterId: data.id || null, message: message.trim(), project, files: sent, failedFiles: failed });
   };
 
   const fileButton = { ...btnLine, minHeight: 40, fontSize: 12, textTransform: "none", letterSpacing: 0 };
@@ -420,6 +509,7 @@ export default function ClientPage({ token }) {
             {sent.failedFiles === 1 ? "1 file didn't upload." : `${sent.failedFiles} files didn't upload.`} Your message still went through. Try sending {sent.failedFiles === 1 ? "it" : "them"} again in a new update.
           </div>
         )}
+        <FollowUpQuestion key={sent.letterId} token={token} letterId={sent.letterId} />
         <button type="button" style={{ ...btnLine, alignSelf: "flex-start" }} onClick={() => { setSent(null); setFormOpen(true); }}>Send another update</button>
       </section>
     ) : (

@@ -58,7 +58,15 @@ service cloud.firestore {
         // Rough size: Quick fix / Half day / Bigger. Never shown to the client.
         && (!("size" in d) || d.size == null || d.size in ["quick", "half", "bigger"])
         // When the status last changed ("on hold since…" on the pull list).
-        && (!("statusAt" in d) || d.statusAt == null || d.statusAt is timestamp);
+        && (!("statusAt" in d) || d.statusAt == null || d.statusAt is timestamp)
+        // Hours spent (optional, quarter hours). Never shown to the client.
+        && (!("hours" in d) || d.hours == null || (d.hours is number && d.hours >= 0 && d.hours <= 999))
+        // Waiting on client: what's needed (written for the client: it shows
+        // under "We need from you" while the panel is on hold and
+        // waitingSince is set), since when, and when they were last nudged.
+        && (!("waitingOn" in d) || d.waitingOn == null || (d.waitingOn is string && d.waitingOn.size() <= 300))
+        && (!("waitingSince" in d) || d.waitingSince == null || d.waitingSince is timestamp)
+        && (!("nudgedAt" in d) || d.nudgedAt == null || d.nudgedAt is timestamp);
     }
     // A panel can only sit under one of its own client's issues, so moving
     // it to an issue can never move it into another client's box.
@@ -104,6 +112,18 @@ service cloud.firestore {
     // ── Clients ("long boxes") ──────────────────────────────
     // Owner only. Client-facing pages will read through the server
     // (Admin SDK) by link token, never directly.
+    // blurb: this week's update, shown on the client's page once the owner
+    // publishes it: { text, publishedAt }, or null when taken down.
+    function validBlurb() {
+      let d = request.resource.data;
+      return !("blurb" in d) || d.blurb == null
+        || (d.blurb is map
+          && d.blurb.keys().hasOnly(["text", "publishedAt"])
+          && d.blurb.text is string
+          && d.blurb.text.size() > 0
+          && d.blurb.text.size() <= 1200
+          && d.blurb.publishedAt is timestamp);
+    }
     match /clients/{clientId} {
       allow read, delete: if isOwner();
       allow create, update: if isOwner()
@@ -111,7 +131,8 @@ service cloud.firestore {
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 120
         && request.resource.data.linkToken is string
-        && request.resource.data.linkToken.size() >= 20;
+        && request.resource.data.linkToken.size() >= 20
+        && validBlurb();
     }
 
     // ── Projects ("issues") ─────────────────────────────────

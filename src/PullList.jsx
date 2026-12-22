@@ -15,7 +15,7 @@ import { useState } from "react";
 import { Flame, PauseCircle, Clock, Moon, Sparkles, Plus, ChevronDown, ChevronUp } from "lucide-react";
 import { B, FONT } from "./theme";
 import { label, btnInk, btnLine } from "./ui";
-import { inkFor, labelFor, issueLabel, SIZES } from "./catalog";
+import { inkFor, labelFor, issueLabel, SIZES, waitingAsk, nudgeDue } from "./catalog";
 import { useAllPanels } from "./data";
 import { timeAgo } from "./time";
 import SectionHead from "./SectionHead";
@@ -60,6 +60,8 @@ function chip(color, dashed) {
 function Row({ panel, client, projects, now, onOpen }) {
   const ink = inkFor(client.color);
   const quiet = quietDays(panel, now);
+  const waiting = !!waitingAsk(panel);
+  const due = waiting && nudgeDue(panel, now);
   let when = `Touched ${timeAgo(panel.updatedAt) || "just now"}`;
   if (panel.status === "blocked" && panel.statusAt) when = `On hold since ${shortDate(panel.statusAt)}`;
   else if (panel.status === "doing" && panel.statusAt) when = `Started ${shortDate(panel.statusAt)}`;
@@ -77,7 +79,10 @@ function Row({ panel, client, projects, now, onOpen }) {
         <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           {panel.urgency === "urgent" && panel.status === "blocked" && <span style={chip(B.text)}>On hold</span>}
           {panel.urgency === "urgent" && panel.status === "doing" && <span style={chip(B.accent)}>In progress</span>}
-          {panel.status !== "todo" && quiet >= QUIET_DAYS && <span style={chip(B.text, true)}>Quiet {quiet} days</span>}
+          {waiting && (due
+            ? <span style={{ ...chip(B.text), background: B.streetlight, borderColor: B.streetlight }}>Nudge due</span>
+            : <span style={chip(B.text)}>Waiting on client</span>)}
+          {!waiting && panel.status !== "todo" && quiet >= QUIET_DAYS && <span style={chip(B.text, true)}>Quiet {quiet} days</span>}
           {panel.size && <span style={chip(B.text)}>{labelFor(SIZES, panel.size)}</span>}
           <span style={{ fontSize: 12, color: B.textSub, whiteSpace: "nowrap" }}>{when}</span>
         </span>

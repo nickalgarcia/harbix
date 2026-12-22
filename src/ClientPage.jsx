@@ -8,11 +8,14 @@
 // After a send, if the AI found the update too vague to act on, the
 // confirmation shows one follow-up question (skippable); the answer is
 // saved on the same update (/api/follow-up).
+// At the top: "We need from you" (what Nick is waiting on, written by him
+// for the client, each with a "Send it" that opens the form for that
+// project) and "This week" (Nick's update, once he's published it).
 
 import { useEffect, useRef, useState } from "react";
 import { B, FONT } from "./theme";
 import { label, input, btnBrand, btnLine } from "./ui";
-import { Check, Clock, PauseCircle, Inbox, ChevronDown, ChevronUp, Image as ImageIcon, FileText, X, Paperclip } from "lucide-react";
+import { Check, Clock, PauseCircle, Inbox, ChevronDown, ChevronUp, Image as ImageIcon, FileText, X, Paperclip, Hourglass, Newspaper, ArrowRight } from "lucide-react";
 import { STAGES, stageIndex, CLIENT_STATUS, UPLOADS, maxBytesFor, formatBytes, isImageType } from "./catalog";
 
 const ERRORS = {
@@ -176,8 +179,9 @@ function FileList({ files, onRemove, disabled }) {
   );
 }
 
-function UpdateForm({ token, projects, onSent }) {
-  const [projectId, setProjectId] = useState(projects.length === 1 ? projects[0].id : "");
+function UpdateForm({ token, projects, onSent, initialProjectId, focusMessage }) {
+  const [projectId, setProjectId] = useState(() =>
+    projects.some(p => p.id === initialProjectId) ? initialProjectId : projects.length === 1 ? projects[0].id : "");
   const [pageId, setPageId]       = useState("");
   const [fromName, setFromName]   = useState("");
   const [message, setMessage]     = useState("");
@@ -279,7 +283,7 @@ function UpdateForm({ token, projects, onSent }) {
       )}
       <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <span style={label}>What do you need?</span>
-        <textarea value={message} onChange={e => setMessage(e.target.value)} rows={6} maxLength={4000}
+        <textarea value={message} onChange={e => setMessage(e.target.value)} rows={6} maxLength={4000} autoFocus={!!focusMessage}
           placeholder="Describe the change in your own words. For example: can we swap the photo at the top of the homepage?"
           style={{ ...input, resize: "vertical", lineHeight: 1.5 }} />
       </label>
@@ -410,6 +414,51 @@ function Summary({ items }) {
   );
 }
 
+// ── We need from you ──────────────────────────────────────────
+function Needs({ needs, projects, onReply }) {
+  const projectName = (id) => projects.find(p => p.id === id)?.name;
+  return (
+    <section aria-labelledby="pl-needs" style={{ background: B.newsprint, borderLeft: `6px solid ${B.streetlight}`, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <Hourglass size={20} aria-hidden="true" />
+        <h2 id="pl-needs" style={{ margin: 0, fontFamily: FONT.display, fontWeight: 400, fontSize: 24 }}>We need from you</h2>
+      </div>
+      <p style={{ margin: 0, fontSize: 15, color: B.textSub, lineHeight: 1.5 }}>
+        {needs.length === 1 ? "Nick is waiting on this to keep going." : "Nick is waiting on these to keep going."} Send it with an update, files included.
+      </p>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        {needs.map(n => {
+          const where = [projectName(n.projectId), n.title].filter(Boolean).join(" · ");
+          return (
+            <li key={n.id} style={{ background: B.white, border: `1px solid ${B.border}`, padding: "12px 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+                <span style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.4, overflowWrap: "anywhere" }}>{n.ask}</span>
+                <span style={{ fontSize: 13, color: B.textSub }}>{where}{where && n.since ? " · " : ""}{n.since ? `Asked ${shortDate(n.since)}` : ""}</span>
+              </div>
+              <button type="button" style={{ ...btnBrand, minHeight: 40 }} onClick={() => onReply(n)}>Send it<ArrowRight size={15} aria-hidden="true" /></button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// ── This week (Nick's published update) ───────────────────────
+function ThisWeek({ blurb }) {
+  return (
+    <section aria-labelledby="pl-week" style={{ background: B.white, border: `1px solid ${B.border}`, borderTop: `4px solid ${B.accent}`, padding: "16px 20px", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <h2 id="pl-week" style={{ margin: 0, fontFamily: FONT.display, fontWeight: 400, fontSize: 22, display: "flex", alignItems: "center", gap: 8 }}>
+          <Newspaper size={18} aria-hidden="true" />This week
+        </h2>
+        <span style={label}>From Nick · {shortDate(blurb.publishedAt)}</span>
+      </div>
+      <p style={{ margin: 0, fontSize: 16, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{blurb.text}</p>
+    </section>
+  );
+}
+
 function StatusList({ projects, items, received, contactName }) {
   const byProject = projects.map(p => ({ key: p.id, title: p.name, issueNo: p.issueNo, stage: p.stage, items: items.filter(i => i.projectId === p.id) }));
   const loose = items.filter(i => !projects.some(p => p.id === i.projectId));
@@ -464,6 +513,19 @@ export default function ClientPage({ token }) {
   const [formOpen, setFormOpen] = useState(false);
   // Updates sent from this page, shown under "Just received" right away.
   const [justSent, setJustSent] = useState([]);
+  // "Send it" on something Nick needs: the form opens on that project.
+  const [reply, setReply] = useState({ n: 0, projectId: "" });
+  const formRef = useRef(null);
+  const openFor = (need) => {
+    // A form that's already open keeps what they've typed; just go to it.
+    if (sent || !formOpen) {
+      setSent(null);
+      setAsking(false);
+      setReply(r => ({ n: r.n + 1, projectId: need.projectId || "" }));
+      setFormOpen(true);
+    }
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   useEffect(() => {
     let alive = true;
@@ -496,12 +558,16 @@ export default function ClientPage({ token }) {
   const { client, projects } = state;
   const items    = state.items || [];
   const received = [...justSent, ...(state.received || [])];
+  const needs    = state.needs || [];
 
   return shell(<>
     <header style={{ borderBottom: `3px solid ${B.text}`, paddingBottom: 14 }}>
       <div style={label}>Project updates for</div>
       <h1 style={{ margin: "4px 0 0", fontFamily: FONT.display, fontWeight: 400, fontSize: "clamp(32px, 6vw, 44px)", lineHeight: 1.05, overflowWrap: "anywhere" }}>{client.name}</h1>
     </header>
+
+    {needs.length > 0 && <Needs needs={needs} projects={projects} onReply={openFor} />}
+    {state.blurb?.text && <ThisWeek blurb={state.blurb} />}
 
     {sent ? (
       <section aria-live="polite" style={{ background: B.white, border: `2px solid ${B.accent}`, padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -521,13 +587,13 @@ export default function ClientPage({ token }) {
         {!asking && <button type="button" style={{ ...btnLine, alignSelf: "flex-start" }} onClick={() => { setSent(null); setAsking(false); setFormOpen(true); }}>Send another update</button>}
       </section>
     ) : (
-      <section style={{ background: B.white, border: `1px solid ${B.border}`, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+      <section ref={formRef} style={{ background: B.white, border: `1px solid ${B.border}`, padding: 24, display: "flex", flexDirection: "column", gap: 16, scrollMarginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <h2 style={{ margin: 0, fontFamily: FONT.display, fontWeight: 400, fontSize: 24 }}>Need something?</h2>
           {!formOpen && <button type="button" style={btnBrand} onClick={() => setFormOpen(true)}>Send an update</button>}
         </div>
         {formOpen
-          ? <UpdateForm token={token} projects={projects} onSent={(s) => {
+          ? <UpdateForm key={reply.n} token={token} projects={projects} initialProjectId={reply.projectId} focusMessage={reply.n > 0} onSent={(s) => {
               setSent(s);
               setAsking(false);
               setJustSent(list => [{ id: `sent-${Date.now()}`, message: s.message.slice(0, 280), projectId: s.project?.id || null, createdAt: new Date().toISOString() }, ...list]);

@@ -5,21 +5,23 @@
 //
 //   Panels   tasks as a board by status, filtered by issue   (default)
 //   Issues   projects as covers with their production stage, and each
-//            issue's site details (URLs, platform, pages, notes)
+//            issue's site details (URLs, platform, pages, notes) and
+//            wrap-up (hours and what shipped, to copy)
 //   Letters  client updates; handled ones fold into Earlier mail
 //   Files    what the client attached to their letters, by issue
 //   Settings name, contact, cover ink, private link, archive
 //
 // The open client, tab, issue filter and panel live in the URL (see
 // route.js), and every tab reads only that client's rows. The Panels tab
-// opens with "Previously on…", a short saved AI recap of the last 30 days.
+// opens with "Previously on…", a short saved AI recap of the last 30 days,
+// and "This week", the update the owner publishes to the client's page.
 // Home ("/") is the pull list (PullList.jsx), not a box.
 
 import { useEffect, useState } from "react";
 import {
   collection, addDoc, updateDoc, doc, serverTimestamp,
 } from "firebase/firestore";
-import { Plus, Globe, History } from "lucide-react";
+import { Plus, Globe, History, PackageCheck } from "lucide-react";
 import { db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, h2, input, btnInk, btnLine } from "./ui";
@@ -35,6 +37,8 @@ import ClientSwitcher from "./ClientSwitcher";
 import ShareLink from "./ShareLink";
 import SectionHead from "./SectionHead";
 import Summary from "./Summary";
+import WeeklyUpdate from "./WeeklyUpdate";
+import WrapUp from "./WrapUp";
 
 // ── Data ──────────────────────────────────────────────────────
 // Run a Firestore write; on failure, log it and tell the owner.
@@ -109,7 +113,7 @@ export function NewClientForm({ usedInks, onCreated, onCancel }) {
 }
 
 // ── Issue cover (one project) ─────────────────────────────────
-function IssueCover({ project, ink, openCount, onView, onSite, siteOpen }) {
+function IssueCover({ project, ink, openCount, doneCount, onView, onSite, siteOpen, onWrap, wrapOpen }) {
   const current = stageIndex(project.stage);
   const setStage = (key) => tryWrite("change the stage", () =>
     updateDoc(doc(db, "projects", project.id), { stage: key, updatedAt: serverTimestamp() }));
@@ -142,6 +146,11 @@ function IssueCover({ project, ink, openCount, onView, onSite, siteOpen }) {
         style={{ ...btnLine, minHeight: 36, fontSize: 12, justifyContent: "space-between", borderColor: siteOpen ? B.text : B.border, background: siteOpen ? B.newsprint : "transparent" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Globe size={13} aria-hidden="true" />Site details</span>
         <span style={{ fontFamily: FONT.lettering, fontWeight: 700, color: B.textSub }}>{siteSummary(project)}</span>
+      </button>
+      <button type="button" onClick={onWrap} aria-expanded={wrapOpen}
+        style={{ ...btnLine, minHeight: 36, fontSize: 12, justifyContent: "space-between", borderColor: wrapOpen ? B.text : B.border, background: wrapOpen ? B.newsprint : "transparent" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><PackageCheck size={13} aria-hidden="true" />Wrap-up</span>
+        <span style={{ fontFamily: FONT.lettering, fontWeight: 700, color: B.textSub }}>{doneCount} shipped</span>
       </button>
     </article>
   );
@@ -266,6 +275,7 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
   const [adding, setAdding] = useState(false);
   // The issue whose site details are open on the Issues tab.
   const [siteId, setSiteId] = useState(null);
+  const [wrapId, setWrapId] = useState(null);
 
   const loading  = clients === null || projects === null || letters === null;
   const list     = clients || [];
@@ -283,6 +293,7 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
   const openPanel = route.panel && panels ? panels.find(p => p.id === route.panel) || null : null;
   // Only this client's issue can be open, so switching boxes closes it.
   const siteProject = mine.find(p => p.id === siteId) || null;
+  const wrapProject = mine.find(p => p.id === wrapId) || null;
 
   // The browser tab says whose box this is too.
   useEffect(() => {
@@ -357,6 +368,8 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
               || (panels || []).some(p => (p.updatedAt?.toMillis?.() ?? 0) > at || (p.createdAt?.toMillis?.() ?? 0) > at)} />
         )}
 
+        {route.tab === "panels" && <WeeklyUpdate key={`week-${clientId}`} client={selected} />}
+
         {route.tab === "panels" && (
           <PanelList key={clientId} client={selected} ink={ink} projects={mine} panels={panels} error={panelsError}
             issue={route.issue} onIssue={(id) => go({ issue: id })} onOpenPanel={(id) => go({ panel: id })} />
@@ -369,12 +382,15 @@ export default function LongBoxes({ clients, projects, letters, unreadByClient, 
               {mine.map(p => (
                 <IssueCover key={p.id} project={p} ink={ink} onView={() => viewIssue(p.id)}
                   siteOpen={siteProject?.id === p.id} onSite={() => setSiteId(id => id === p.id ? null : p.id)}
+                  wrapOpen={wrapProject?.id === p.id} onWrap={() => setWrapId(id => id === p.id ? null : p.id)}
+                  doneCount={(panels || []).filter(x => x.projectId === p.id && x.status === "done").length}
                   openCount={(panels || []).filter(x => x.projectId === p.id && x.status !== "done").length} />
               ))}
               <NewIssueForm key={clientId} client={selected} nextNo={nextNo} />
             </div>
             {mine.length === 0 && <div style={{ fontSize: 14, color: B.textSub }}>No issues yet. Start one for each project you're doing for {selected.name}.</div>}
             {siteProject && <IssueContext key={siteProject.id} project={siteProject} ink={ink} onClose={() => setSiteId(null)} />}
+            {wrapProject && <WrapUp key={wrapProject.id} project={wrapProject} ink={ink} panels={(panels || []).filter(x => x.projectId === wrapProject.id)} onClose={() => setWrapId(null)} />}
           </section>
         )}
 

@@ -11,7 +11,7 @@ import { db } from "./firebase";
 import { B, FONT } from "./theme";
 import { label, input, btnInk, btnLine } from "./ui";
 import SectionHead from "./SectionHead";
-import { PANEL_TYPES, SIZES, PANEL_STATUS, URGENCY, labelFor, issueLabel, shownToClient } from "./catalog";
+import { PANEL_TYPES, SIZES, PANEL_STATUS, URGENCY, labelFor, issueLabel, shownToClient, waitingAsk, formatHours } from "./catalog";
 
 const URG = { urgent: 0, normal: 1, low: 2 };
 const millis = (t) => t?.toMillis?.() ?? 0;
@@ -124,6 +124,8 @@ function PanelCard({ panel, projects, showIssue, ink, onOpen }) {
         <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", ...label, fontSize: 11 }}>
           <span>{labelFor(PANEL_TYPES, panel.type)}{panel.urgency === "low" ? " · Low" : ""}</span>
           {panel.size && <span style={{ border: `1px solid ${B.text}`, color: B.text, padding: "0 5px", borderRadius: 2 }}>{labelFor(SIZES, panel.size)}</span>}
+          {typeof panel.hours === "number" && <span>{formatHours(panel.hours)}</span>}
+          {waitingAsk(panel) && <span style={{ background: B.streetlight, color: B.text, padding: "0 5px", borderRadius: 2 }}>Waiting on client</span>}
           {showIssue && <span>{issueLabel(projects, panel.projectId)}</span>}
           {notes > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }} aria-label={`${notes} ${notes === 1 ? "note" : "notes"}`}><MessageSquare size={12} aria-hidden="true" />{notes}</span>}
           {panel.sourceLetterId && <Mail size={12} aria-label="From a letter" />}

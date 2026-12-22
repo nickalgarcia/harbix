@@ -166,3 +166,49 @@ export function newPageId() {
   crypto.getRandomValues(bytes);
   return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
+
+// ── Waiting on client ─────────────────────────────────────────
+// A blocked panel can wait on the client: the owner writes what's needed
+// (waitingOn, written for the client) and switches it on (waitingSince).
+// It then shows on their page under "We need from you". A nudge is due
+// NUDGE_DAYS after asking, or after the last nudge (nudgedAt).
+export const NUDGE_DAYS = 3;
+const DAY_MS = 86_400_000;
+const millis = (t) => t?.toMillis?.() ?? 0;
+
+// The ask, while it's live. Keep in step with waitingAsk in
+// api/_lib/clientLink.js.
+export function waitingAsk(panel) {
+  if (panel.status !== "blocked" || !panel.waitingSince) return "";
+  return typeof panel.waitingOn === "string" ? panel.waitingOn.trim() : "";
+}
+
+// Whole days since the client was asked or last nudged (null if unknown).
+export function daysSinceAsked(panel, now = Date.now()) {
+  const from = Math.max(millis(panel.waitingSince), millis(panel.nudgedAt));
+  return from ? Math.floor((now - from) / DAY_MS) : null;
+}
+
+export const nudgeDue = (panel, now = Date.now()) => !!waitingAsk(panel) && (daysSinceAsked(panel, now) ?? 0) >= NUDGE_DAYS;
+
+// ── This week's update on the client's page ───────────────────
+export const MAX_BLURB = 1200; // keep in step with firestore.rules
+export const BLURB_DUE_DAYS = 7;
+export function blurbDue(client, now = Date.now()) {
+  const at = millis(client?.blurb?.publishedAt);
+  return !client?.blurb?.text || !at || now - at >= BLURB_DUE_DAYS * DAY_MS;
+}
+
+// ── Hours ─────────────────────────────────────────────────────
+export const MAX_HOURS = 999;
+// "2.5 h". Quarter hours at most.
+export const formatHours = (h) => `${Math.round((Number(h) || 0) * 100) / 100} h`;
+// A typed hours value: null for blank, a number rounded to the quarter
+// hour, or NaN when it isn't a valid amount.
+export function parseHours(s) {
+  const t = String(s ?? "").trim();
+  if (!t) return null;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n < 0 || n > MAX_HOURS) return NaN;
+  return Math.round(n * 4) / 4;
+}

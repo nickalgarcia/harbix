@@ -2,12 +2,19 @@
 // GET /api/client?token=<linkToken>
 // Public, read-only: what a client sees on their private page. Only safe,
 // client-facing fields leave the server (no notes, no internal data):
-// their projects, the panels they're allowed to see with a status, and
-// their own recent letters that are still being looked at.
+// their projects, the panels they're allowed to see with a status, their
+// own recent letters that are still being looked at, what Nick is waiting
+// on from them, and this week's update once Nick has published it.
 
 import { getAdminDb }                        from "./_lib/admin.js";
 import { findClientByToken, projectsForClient, statusForClient, pagesForClient } from "./_lib/clientLink.js";
 import { rateLimited, clientIP }             from "./_lib/ratelimit.js";
+
+function publishedBlurb(client) {
+  const text = typeof client.blurb?.text === "string" ? client.blurb.text.trim().slice(0, 1200) : "";
+  const at   = client.blurb?.publishedAt?.toDate?.();
+  return text && at ? { text, publishedAt: at.toISOString() } : null;
+}
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -36,6 +43,9 @@ export default async function handler(req, res) {
       })),
       items:    status.items,
       received: status.received,
+      needs:    status.needs,
+      // This week's update, once Nick has approved and published it.
+      blurb:    publishedBlurb(client),
     });
   } catch (err) {
     console.error("client lookup failed:", err.message);

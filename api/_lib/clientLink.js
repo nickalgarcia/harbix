@@ -41,18 +41,29 @@ export function shownToClient(panel) {
 
 const iso = (t) => (t?.toDate ? t.toDate().toISOString() : null);
 
+// What a panel waiting on the client asks for, if it is: on hold, the
+// owner switched "Waiting on client" on (waitingSince) and wrote the ask.
+// The ask text is written for the client; it shows even when the panel
+// itself is hidden (its title then stays hidden).
+export function waitingAsk(panel) {
+  if (panel.status !== "blocked" || !panel.waitingSince) return "";
+  return typeof panel.waitingOn === "string" ? panel.waitingOn.trim().slice(0, 300) : "";
+}
+
 // What the client's status list needs, and nothing more: no notes, no
 // descriptions, no urgency or type, no internal ids beyond the item's own.
 //   items:    panels the client can see, with a client-facing status
 //   received: their own letters Nick hasn't turned into visible items yet
 //             and is still looking at (unread, or drafts waiting)
+//   needs:    what Nick is waiting on from them ("We need from you")
 export async function statusForClient(db, clientId) {
   const [panelSnap, letterSnap] = await Promise.all([
     db.collection("panels").where("clientId", "==", clientId).get(),
     db.collection("submissions").where("clientId", "==", clientId).get(),
   ]);
   const letters = new Map(letterSnap.docs.map(d => [d.id, d.data()]));
-  const panels  = panelSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(shownToClient);
+  const all     = panelSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const panels  = all.filter(shownToClient);
 
   const items = panels.map(p => ({
     id:          p.id,
@@ -78,5 +89,16 @@ export async function statusForClient(db, clientId) {
     }))
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 
-  return { items, received };
+  const needs = all
+    .filter(p => waitingAsk(p))
+    .map(p => ({
+      id:        p.id,
+      ask:       waitingAsk(p),
+      title:     shownToClient(p) ? String(p.title || "").slice(0, 120) : null,
+      projectId: typeof p.projectId === "string" ? p.projectId : null,
+      since:     iso(p.waitingSince),
+    }))
+    .sort((a, b) => String(a.since).localeCompare(String(b.since)));
+
+  return { items, received, needs };
 }

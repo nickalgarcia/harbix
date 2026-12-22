@@ -1,6 +1,8 @@
 // src/PanelDrawer.jsx
 // A panel opened like a ticket: a drawer from the right with its status,
-// editable details (title, description, type, urgency, size, issue, page), the
+// talking to the client (on hold: what you're waiting on from them; done or
+// on hold: an AI message draft to copy), editable details (title,
+// description, type, urgency, size, hours, issue, page), the
 // letter it came from with its attachments, and a dated notes log. Notes are for what happens off the app:
 // a client emails, texts or calls with an update and it goes on the panel,
 // tagged with where it came from.
@@ -17,9 +19,10 @@ import { label, input, btnInk, btnLine, btnBrand } from "./ui";
 import { useNotes } from "./data";
 import { useLeaveGuard } from "./route";
 import { timeAgo } from "./time";
-import { PANEL_TYPES, PANEL_STATUS, URGENCY, SIZES, NOTE_SOURCES, CLIENT_STATUS, labelFor, issueLabel, todayISO, formatDay, shownToClient, pagesOf, pageUrlFor, matchPage } from "./catalog";
+import { PANEL_TYPES, PANEL_STATUS, URGENCY, SIZES, NOTE_SOURCES, CLIENT_STATUS, labelFor, issueLabel, todayISO, formatDay, shownToClient, pagesOf, pageUrlFor, matchPage, parseHours, formatHours, MAX_HOURS } from "./catalog";
 import Attachments from "./Attachments";
 import { PageLine } from "./EditorsReply";
+import { WaitingOnClient, MessageDraft } from "./TalkToClient";
 
 const small = { minHeight: 36, padding: "0 12px", fontSize: 12 };
 
@@ -37,7 +40,7 @@ async function tryWrite(what, fn) {
   }
 }
 
-const editable = (p) => ({ title: p.title || "", details: p.details || "", type: p.type, urgency: p.urgency, size: p.size || "", projectId: p.projectId || "", pageName: p.pageName || "", pageUrl: p.pageUrl || "" });
+const editable = (p) => ({ title: p.title || "", details: p.details || "", type: p.type, urgency: p.urgency, size: p.size || "", hours: typeof p.hours === "number" ? String(p.hours) : "", projectId: p.projectId || "", pageName: p.pageName || "", pageUrl: p.pageUrl || "" });
 
 // The page picker's value: a page-list id, "" for no page, or KEEP for a
 // page that isn't on the issue's list.
@@ -49,7 +52,12 @@ function StatusPicker({ panel }) {
     // doneAt is the "Finished" date on the client's page. updatedAt can't be:
     // notes and edits bump it long after the work is done.
     // statusAt: when it got this status ("on hold since…" on the pull list).
-    updateDoc(doc(db, "panels", panel.id), { status, statusAt: serverTimestamp(), doneAt: status === "done" ? serverTimestamp() : null, updatedAt: serverTimestamp() }));
+    // Leaving "Blocked" stops waiting on the client (the ask text is kept
+    // for next time).
+    updateDoc(doc(db, "panels", panel.id), {
+      status, statusAt: serverTimestamp(), doneAt: status === "done" ? serverTimestamp() : null, updatedAt: serverTimestamp(),
+      ...(status !== "blocked" && panel.waitingSince ? { waitingSince: null, nudgedAt: null } : {}),
+    }));
   return (
     <div role="radiogroup" aria-label="Status" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", border: `2px solid ${B.text}`, borderRadius: 3 }}>
       {PANEL_STATUS.map((s, i) => {
@@ -222,7 +230,9 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
   const closeBtn = useRef(null);
 
   const base  = editable(panel);
-  const dirty = Object.keys(base).some(k => (k === "title" || k === "details" ? form[k].trim() : form[k]) !== base[k]);
+  const dirty = Object.keys(base).some(k => (k === "title" || k === "details" || k === "hours" ? form[k].trim() : form[k]) !== base[k]);
+  const hours = parseHours(form.hours);
+  const badHours = Number.isNaN(hours);
   const set   = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
 
   const formProject = projects.find(p => p.id === form.projectId) || null;
@@ -278,7 +288,7 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
 
   const save = async (e) => {
     e?.preventDefault();
-    if (!form.title.trim()) return;
+    if (!form.title.trim() || badHours) return;
     setSaving(true);
     await tryWrite("save the panel", () => updateDoc(doc(db, "panels", panel.id), {
       title:     form.title.trim().slice(0, 120),
@@ -286,6 +296,7 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
       type:      form.type,
       urgency:   form.urgency,
       size:      form.size || null,
+      hours,
       projectId: form.projectId || null,
       pageName:  form.pageName ? form.pageName.slice(0, 120) : null,
       pageUrl:   form.pageUrl ? form.pageUrl.slice(0, 500) : null,
@@ -329,6 +340,8 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
 
         <div style={{ padding: "18px 20px 32px", display: "flex", flexDirection: "column", gap: 22 }}>
           <StatusPicker panel={panel} />
+          {panel.status === "blocked" && <WaitingOnClient panel={panel} client={client} onDirty={onNoteDirty("waiting")} />}
+          {(panel.status === "done" || panel.status === "blocked") && <MessageDraft key={panel.status} panel={panel} client={client} />}
           <ClientVisibility panel={panel} client={client} />
 
           <form onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -367,6 +380,13 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
                   {SIZES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
               </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span style={label}>Hours · only you see</span>
+                {/* step "any": the browser would otherwise block saving 2.3; it's rounded to the quarter hour below. */}
+                <input type="number" inputMode="decimal" min={0} max={MAX_HOURS} step="any" value={form.hours} onChange={set("hours")}
+                  placeholder="Not logged" aria-invalid={badHours} style={{ ...input, borderColor: badHours ? B.red : B.border }} />
+                {typeof hours === "number" && hours !== Number(form.hours) && <span style={{ fontSize: 12, color: B.textSub }}>Saves as {formatHours(hours)}</span>}
+              </label>
               {(pages.length > 0 || form.pageName) && (
                 <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <span style={label}>Page</span>
@@ -384,11 +404,12 @@ export default function PanelDrawer({ panel, client, ink, projects, letters, onC
                 {panel.why && <div style={{ fontSize: 13, color: B.textSub, lineHeight: 1.45, fontStyle: "italic", overflowWrap: "anywhere" }}>Why: {panel.why}</div>}
               </div>
             )}
+            {badHours && <div role="alert" style={{ fontSize: 13, color: B.redText }}>Hours must be a number from 0 to {MAX_HOURS}, like 1.5.</div>}
             {dirty && (
               <div style={{ display: "flex", gap: 8, alignItems: "center", background: B.white, border: `2px solid ${B.text}`, padding: 10, position: "sticky", bottom: 12, boxShadow: `4px 4px 0 ${B.text}` }}>
                 <span style={{ flex: 1, fontSize: 14 }}>Unsaved changes</span>
                 <button type="button" style={{ ...btnLine, ...small }} disabled={saving} onClick={() => setForm(base)}>Discard</button>
-                <button type="submit" style={{ ...btnBrand, ...small }} disabled={saving || !form.title.trim()}><Check size={14} />{saving ? "Saving…" : "Save changes"}</button>
+                <button type="submit" style={{ ...btnBrand, ...small }} disabled={saving || !form.title.trim() || badHours}><Check size={14} />{saving ? "Saving…" : "Save changes"}</button>
               </div>
             )}
           </form>

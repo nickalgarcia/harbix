@@ -109,7 +109,8 @@ function UpdateForm({ token, projects, onSent }) {
     for (const file of picked) {
       if (!UPLOADS.types.includes(file.type)) problems.push(`${file.name} isn't a PNG, JPEG, WebP, GIF or PDF.`);
       else if (file.size > maxBytesFor(file.type)) problems.push(`${file.name} is too big (${file.type === "application/pdf" ? "PDFs can be up to 20 MB" : "images can be up to 10 MB"}).`);
-      else if (file.size > 0) ok.push(file);
+      else if (file.size === 0) problems.push(`${file.name} is empty.`);
+      else ok.push(file);
     }
     const room = Math.max(0, UPLOADS.maxFiles - files.length);
     if (ok.length > room) problems.push(`You can attach up to ${UPLOADS.maxFiles} files to one update.`);
@@ -191,7 +192,7 @@ function UpdateForm({ token, projects, onSent }) {
           style={{ ...input, resize: "vertical", lineHeight: 1.5 }} />
       </label>
 
-      <fieldset style={{ border: `1.5px dashed ${B.border}`, borderRadius: 4, margin: 0, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+      <fieldset style={{ border: `1.5px dashed ${B.border}`, borderRadius: 4, margin: 0, minWidth: 0, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
         <legend style={{ ...label, padding: "0 4px", display: "inline-flex", alignItems: "center", gap: 4 }}><Paperclip size={12} aria-hidden="true" />Attach files (optional)</legend>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" style={fileButton} disabled={sending || files.length >= UPLOADS.maxFiles} onClick={() => shotInput.current?.click()}>

@@ -119,7 +119,7 @@ export default function IssueContext({ project, ink, onClose }) {
         </label>
       </div>
 
-      <fieldset style={{ border: 0, margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+      <fieldset style={{ border: 0, margin: 0, padding: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
         <legend style={{ ...label, marginBottom: 8 }}>Pages · {form.pages.length}</legend>
         {form.pages.length === 0 && <span style={{ fontSize: 14, color: B.textSub }}>No pages yet. Add the main ones (Home, About, Menu…) so clients can say which page they mean.</span>}
         {form.pages.map((pg, i) => (

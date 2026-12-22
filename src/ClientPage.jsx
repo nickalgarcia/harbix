@@ -44,7 +44,10 @@ const ANSWER_ERRORS = {
 
 // The one follow-up question for a just-sent update, if there is one.
 // Shows nothing while it checks, or when there's nothing to ask.
-function FollowUpQuestion({ token, letterId }) {
+// onAsking(true) while the question is up, so the confirmation around it
+// can make the question the next step; onAsking(false) once it's answered,
+// skipped or gone.
+function FollowUpQuestion({ token, letterId, onAsking }) {
   const [phase, setPhase]       = useState("waiting"); // waiting | ask | sending | answered | done
   const [question, setQuestion] = useState("");
   const [answer, setAnswer]     = useState("");
@@ -60,7 +63,7 @@ function FollowUpQuestion({ token, letterId }) {
         const r = await fetch(`/api/follow-up?token=${encodeURIComponent(token)}&letterId=${encodeURIComponent(letterId)}`);
         const data = await r.json().catch(() => ({}));
         if (!alive) return;
-        if (r.ok && data.status === "ask" && data.question) { setQuestion(data.question); setPhase("ask"); return; }
+        if (r.ok && data.status === "ask" && data.question) { setQuestion(data.question); setPhase("ask"); onAsking(true); return; }
         if (r.ok && data.status === "none") { setPhase("done"); return; }
       } catch { /* keep trying until the wait is up */ }
       if (!alive) return;
@@ -69,7 +72,7 @@ function FollowUpQuestion({ token, letterId }) {
     };
     timer = setTimeout(check, ASK_EVERY_MS);
     return () => { alive = false; clearTimeout(timer); };
-  }, [token, letterId]);
+  }, [token, letterId, onAsking]);
 
   const send = async (skip) => {
     if (!skip && !answer.trim()) { setError(ANSWER_ERRORS.answer_required); return; }
@@ -81,13 +84,13 @@ function FollowUpQuestion({ token, letterId }) {
         body:    JSON.stringify(skip ? { token, letterId, skip: true } : { token, letterId, answer }),
       });
       const data = await r.json().catch(() => ({}));
-      if (skip) { setPhase("done"); return; }
-      if (r.ok && data.ok) { setPhase("answered"); return; }
-      if (data.error === "already_answered" || data.error === "too_late") { setError(ANSWER_ERRORS[data.error]); setPhase("done"); return; }
+      if (skip) { setPhase("done"); onAsking(false); return; }
+      if (r.ok && data.ok) { setPhase("answered"); onAsking(false); return; }
+      if (data.error === "already_answered" || data.error === "too_late") { setError(ANSWER_ERRORS[data.error]); setPhase("done"); onAsking(false); return; }
       setError(ANSWER_ERRORS[data.error] || "That didn't go through. Try again.");
       setPhase("ask");
     } catch {
-      if (skip) { setPhase("done"); return; }
+      if (skip) { setPhase("done"); onAsking(false); return; }
       setError("That didn't go through. Try again.");
       setPhase("ask");
     }
@@ -101,16 +104,16 @@ function FollowUpQuestion({ token, letterId }) {
 
   const busy = phase === "sending";
   return (
-    <div role="group" aria-labelledby="pl-followup" style={{ borderTop: `1px solid ${B.border}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-      <span id="pl-followup" style={{ ...label, color: B.text }}>One quick question</span>
-      <p style={{ margin: 0, fontSize: 17, lineHeight: 1.5, fontWeight: 600 }}>{question}</p>
+    <div role="group" aria-labelledby="pl-followup" style={{ background: B.newsprint, borderLeft: `6px solid ${B.streetlight}`, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
+      <p id="pl-followup" style={{ margin: 0, fontSize: 19, lineHeight: 1.45, fontWeight: 700, overflowWrap: "anywhere" }}>{question}</p>
       <textarea aria-label="Your answer" value={answer} onChange={e => setAnswer(e.target.value)} rows={3} maxLength={MAX_ANSWER} disabled={busy}
-        style={{ ...input, resize: "vertical", lineHeight: 1.5 }} />
+        placeholder="A few words is plenty." style={{ ...input, resize: "vertical", lineHeight: 1.5 }} />
       {error && <div role="alert" style={{ fontSize: 14, color: B.redText }}>{error}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" style={{ ...btnBrand, opacity: busy ? 0.7 : 1 }} disabled={busy} onClick={() => send(false)}>{busy ? "Sending…" : "Send answer"}</button>
         <button type="button" style={btnLine} disabled={busy} onClick={() => send(true)}>Skip</button>
       </div>
+      <span style={{ fontSize: 13, color: B.textSub }}>Optional. Your update is already sent either way.</span>
     </div>
   );
 }
@@ -456,6 +459,8 @@ function StatusList({ projects, items, received, contactName }) {
 export default function ClientPage({ token }) {
   const [state, setState] = useState({ status: "loading" });
   const [sent, setSent]   = useState(null);
+  // A follow-up question is waiting on the confirmation screen.
+  const [asking, setAsking] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   // Updates sent from this page, shown under "Just received" right away.
   const [justSent, setJustSent] = useState([]);
@@ -500,17 +505,20 @@ export default function ClientPage({ token }) {
 
     {sent ? (
       <section aria-live="polite" style={{ background: B.white, border: `2px solid ${B.accent}`, padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
-        <h2 style={{ margin: 0, fontFamily: FONT.display, fontWeight: 400, fontSize: 26, color: B.accent }}>Got it. Thanks!</h2>
+        <h2 style={{ margin: 0, fontFamily: FONT.display, fontWeight: 400, fontSize: 26, color: B.accent }}>{asking ? "Got it. One quick question." : "Got it. Thanks!"}</h2>
         <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-          Your update reached Nick{sent.project ? ` for ${sent.project.name}` : ""}{sent.files ? `, with ${sent.files === 1 ? "1 file" : `${sent.files} files`}` : ""}. You'll see it under “Just received” below until he adds it to the list.
+          Your update reached Nick{sent.project ? ` for ${sent.project.name}` : ""}{sent.files ? `, with ${sent.files === 1 ? "1 file" : `${sent.files} files`}` : ""}.{" "}
+          {asking
+            ? "Answer this so he can get started, or skip it."
+            : "You'll see it under “Just received” below until he adds it to the list."}
         </p>
         {sent.failedFiles > 0 && (
           <div role="alert" style={{ background: B.redBg, color: B.redText, padding: "10px 14px", borderRadius: 4, fontSize: 15, lineHeight: 1.5 }}>
             {sent.failedFiles === 1 ? "1 file didn't upload." : `${sent.failedFiles} files didn't upload.`} Your message still went through. Try sending {sent.failedFiles === 1 ? "it" : "them"} again in a new update.
           </div>
         )}
-        <FollowUpQuestion key={sent.letterId} token={token} letterId={sent.letterId} />
-        <button type="button" style={{ ...btnLine, alignSelf: "flex-start" }} onClick={() => { setSent(null); setFormOpen(true); }}>Send another update</button>
+        <FollowUpQuestion key={sent.letterId} token={token} letterId={sent.letterId} onAsking={setAsking} />
+        {!asking && <button type="button" style={{ ...btnLine, alignSelf: "flex-start" }} onClick={() => { setSent(null); setAsking(false); setFormOpen(true); }}>Send another update</button>}
       </section>
     ) : (
       <section style={{ background: B.white, border: `1px solid ${B.border}`, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -521,6 +529,7 @@ export default function ClientPage({ token }) {
         {formOpen
           ? <UpdateForm token={token} projects={projects} onSent={(s) => {
               setSent(s);
+              setAsking(false);
               setJustSent(list => [{ id: `sent-${Date.now()}`, message: s.message.slice(0, 280), projectId: s.project?.id || null, createdAt: new Date().toISOString() }, ...list]);
               setFormOpen(false);
             }} />

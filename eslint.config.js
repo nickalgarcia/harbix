@@ -19,6 +19,11 @@ export default defineConfig([
     },
   },
   {
+    // The push alert service worker
+    files: ['public/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     // Vercel serverless functions, scripts and the Vite config run on Node
     files: ['api/**/*.js', 'script/**/*.{js,mjs}', 'vite.config.js'],
     languageOptions: { globals: globals.node },

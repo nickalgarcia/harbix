@@ -7,6 +7,7 @@ import {
   signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged
 } from "firebase/auth";
 import { auth, googleProvider } from "./firebase";
+import { turnOffPush, setBadge } from "./push";
 import { B, PhaselineLogo } from "./theme";
 import Dashboard from "./Dashboard";
 import ClientPage from "./ClientPage";
@@ -128,7 +129,8 @@ function OwnerApp() {
     setOwner(null);
   }), []);
 
-  const handleLogout = async () => { await signOut(auth); setOwner(null); };
+  // Alerts quote client letters, so a signed-out device stops getting them.
+  const handleLogout = async () => { await turnOffPush(); setBadge(0); await signOut(auth); setOwner(null); };
 
   if (owner === undefined) return (
     <div style={{ minHeight:"100vh", background:B.text, display:"flex", alignItems:"center", justifyContent:"center" }}>

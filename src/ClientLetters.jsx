@@ -150,15 +150,18 @@ export default function ClientLetters({ client, ink, letters, error, projects, p
   const unfold = (id) => setOpenIds(s => new Set(s).add(id));
   const fold   = (id) => setOpenIds(s => { const n = new Set(s); n.delete(id); return n; });
 
+  // A push alert can land a moment before the letter itself does, so look
+  // again once it's here.
+  const focusHere = letters.some(l => l.id === focusId);
   useEffect(() => {
-    if (!focusId) return;
+    if (!focusId || !focusHere) return;
     // Wait a frame so an unfolded letter is on the page before scrolling.
     const raf = requestAnimationFrame(() => {
       const el = document.getElementById(`letter-${focusId}`);
       if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.focus({ preventScroll: true }); }
     });
     return () => cancelAnimationFrame(raf);
-  }, [focusId, focusN]);
+  }, [focusId, focusN, focusHere]);
 
   const renderFoldable = (l) => openIds.has(l.id)
     ? <li key={l.id}><Letter letter={l} ink={ink} projects={projects} panels={panels} focused={l.id === focusId} onOpenPanel={onOpenPanel} onFold={() => fold(l.id)} /></li>

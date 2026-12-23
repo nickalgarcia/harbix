@@ -1,7 +1,8 @@
 // src/MailTray.jsx
 // "New mail": a small tray in the header that lists unread letters from every
 // client. It's for triage only. Each letter opens its client's long box,
-// where it can be read, answered and turned into panels.
+// where it can be read, answered and turned into panels. The foot of the tray
+// turns push alerts on or off for this device.
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Mail } from "lucide-react";
@@ -9,10 +10,12 @@ import { B, FONT } from "./theme";
 import { label } from "./ui";
 import { inkFor } from "./catalog";
 import { timeAgo } from "./time";
+import PushAlerts from "./PushAlerts";
 
 // letters: unread letters from existing clients, newest first (null while loading).
 // error: true if the letters listener failed.
-export default function MailTray({ letters, clients, error, onOpen }) {
+// alerts: push alerts on this device, from usePushAlerts.
+export default function MailTray({ letters, clients, error, onOpen, alerts }) {
   const [open, setOpen] = useState(false);
   const wrap    = useRef(null);
   const btn     = useRef(null);
@@ -33,11 +36,12 @@ export default function MailTray({ letters, clients, error, onOpen }) {
     return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); };
   }, [open]);
 
-  // Close when keyboard focus leaves the tray (Tab past the last letter).
-  const onBlur = (e) => { if (open && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); };
+  // Close when keyboard focus leaves the tray (Tab past the end). Not when the
+  // whole window loses focus, which the browser's permission prompt can cause.
+  const onBlur = (e) => { if (open && document.hasFocus() && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); };
 
   return (
-    <div ref={wrap} onBlur={onBlur} style={{ position: "relative" }}>
+    <div ref={wrap} onBlur={onBlur} className="pl-tray-wrap">
       <button ref={btn} type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls={panelId}
         aria-label={count ? `New mail, ${count} unread` : "New mail, none unread"}
         style={{ minHeight: 44, padding: "0 12px", border: 0, background: open ? "rgba(255,255,255,0.1)" : "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 8,
@@ -52,8 +56,8 @@ export default function MailTray({ letters, clients, error, onOpen }) {
       {open && (
         // tabIndex -1: a click on the tray's own text keeps focus inside it,
         // so onBlur above doesn't close it.
-        <section id={panelId} aria-label="New mail" tabIndex={-1}
-          style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 40, width: "min(380px, calc(100vw - 24px))", maxHeight: "70vh", overflowY: "auto",
+        <section id={panelId} aria-label="New mail" tabIndex={-1} className="pl-tray"
+          style={{ position: "absolute", top: "calc(100% + 6px)", zIndex: 40, width: "min(380px, calc(100vw - 24px))", maxHeight: "70vh", overflowY: "auto",
             background: B.white, color: B.text, border: `3px solid ${B.text}`, boxShadow: `6px 6px 0 rgba(0,0,0,0.25)`, fontFamily: FONT.body, outline: "none" }}>
           <div style={{ padding: "12px 14px", borderBottom: `2px solid ${B.text}`, display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
             <span style={{ fontFamily: FONT.display, fontSize: 18 }}>New mail</span>
@@ -91,6 +95,8 @@ export default function MailTray({ letters, clients, error, onOpen }) {
               );
             })}
           </ul>
+
+          <PushAlerts alerts={alerts} />
         </section>
       )}
     </div>

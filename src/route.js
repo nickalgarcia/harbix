@@ -6,6 +6,8 @@
 //   /box/<clientId>/<tab>?issue=<projectId>&panel=<panelId>
 //
 // tab is one of TABS. "/" is home: the pull list and every long box.
+// Push alerts link to /box/<clientId>/letters?letter=<letterId>. The letter
+// is only read when the page opens, and the next move drops it.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -21,6 +23,7 @@ function read() {
     tab,
     issue:    params.get("issue") || null,
     panel:    params.get("panel") || null,
+    letter:   params.get("letter") || null,
   };
 }
 
@@ -49,7 +52,11 @@ export function useLeaveGuard(fn) {
   }, []);
 }
 
-// route: { clientId, tab, issue, panel }.
+// For moves the owner didn't start on this page (a clicked push alert): asks
+// the open screen first, like the Back button does. false means stay put.
+export const canLeave = (next) => !guard || guard(next);
+
+// route: { clientId, tab, issue, panel, letter }.
 // go(next, { replace }): next is merged into the current route. Switching
 // client resets the tab's filters unless they're given.
 export function useRoute() {

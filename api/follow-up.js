@@ -8,7 +8,8 @@
 //   { status: "none" }               nothing to ask (or already answered)
 // POST /api/follow-up  { token, letterId, answer }  or  { token, letterId, skip: true }
 //   Saves the answer on the same letter (followUp.answer), puts the letter
-//   back in New mail, and redrafts its panels with the answer in mind.
+//   back in New mail, alerts the owner's devices, and redrafts its panels
+//   with the answer in mind.
 //
 // The link token identifies the client, and only their own letters answer.
 // One answer per letter, within a few hours of sending.
@@ -19,6 +20,7 @@ import { getAdminDb }            from "./_lib/admin.js";
 import { findClientByToken }     from "./_lib/clientLink.js";
 import { rateLimited, clientIP } from "./_lib/ratelimit.js";
 import { autoDraft }             from "./_lib/draftPanels.js";
+import { notifyFollowUpAnswer }  from "./_lib/push.js";
 
 const MAX_ANSWER = 1000;
 const ASK_HOURS  = 3;
@@ -107,7 +109,11 @@ async function answer(req, res) {
 
     if (outcome === "closed")   return res.status(409).json({ error: "already_answered" });
     if (outcome === "too_late") return res.status(409).json({ error: "too_late" });
-    if (outcome === "answered" && aiOn) waitUntil(autoDraft(db, ref.id, client.id));
+    if (outcome === "answered") {
+      // The answer's what Nick was waiting on: alert him, in the background.
+      waitUntil(notifyFollowUpAnswer(db, { id: ref.id, clientId: client.id, clientName: client.name, answer: text }));
+      if (aiOn) waitUntil(autoDraft(db, ref.id, client.id));
+    }
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error("follow-up answer failed:", err.message);

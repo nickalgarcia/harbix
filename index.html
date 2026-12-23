@@ -5,6 +5,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Phaseline</title>
+    <script>
+      // Lets the owner add the dashboard to a Home Screen or Dock (an iPhone
+      // needs that for push alerts). Left off client links: a client who saved
+      // theirs would get an icon that opens the owner's sign-in instead.
+      if (!location.pathname.startsWith('/c/')) {
+        document.head.insertAdjacentHTML('beforeend',
+          '<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">')
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

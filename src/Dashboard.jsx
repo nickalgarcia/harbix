@@ -4,11 +4,12 @@
 // client's long box. Which client (and tab) is open lives in the URL; the
 // tray catches new letters from every client. N opens Paste anything.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ClipboardPaste } from "lucide-react";
 import { B, FONT, PhaselineLogo, Avatar } from "./theme";
 import { useCollection, isUnread } from "./data";
-import { useRoute } from "./route";
+import { canLeave, useRoute } from "./route";
+import { onAlertClick, usePushAlerts, setBadge } from "./push";
 import LongBoxes from "./LongBoxes";
 import PullList from "./PullList";
 import PasteAnything from "./PasteAnything";
@@ -57,23 +58,34 @@ export default function Dashboard({ owner, onLogout }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  // A letter opened from the tray or from a panel. `n` changes on every
-  // click, so opening the same letter twice still scrolls to it.
-  const [focus, setFocus] = useState({ id: null, n: 0 });
+  // A letter opened from the tray, a panel or a push alert (whose link names
+  // it in the URL). `n` changes on every click, so opening the same letter
+  // twice still scrolls to it.
+  const [focus, setFocus] = useState({ id: route.letter, n: 0 });
   // Leaving the Letters tab (a tab click or Back) lets go of the letter, so
   // coming back later doesn't jump to it again. Set during render so the
   // Letters tab never mounts with a stale focus.
   if (route.tab !== "letters" && focus.id) setFocus(f => ({ id: null, n: f.n }));
 
-  const openLetter = (clientId, letterId) => {
+  const openLetter = useCallback((clientId, letterId) => {
     go({ clientId, tab: "letters", issue: null, panel: null });
     setFocus(f => ({ id: letterId, n: f.n + 1 }));
-  };
+  }, [go]);
   const selectClient = (id) => { go({ clientId: id }); setFocus(f => ({ id: null, n: f.n })); };
+
+  // Push alerts on this device, and what happens when one is clicked while
+  // Phaseline is already open.
+  const alerts = usePushAlerts();
+  // The app icon's badge follows New mail while Phaseline is open.
+  const unreadCount = unread?.length ?? null;
+  useEffect(() => { if (unreadCount !== null) setBadge(unreadCount); }, [unreadCount]);
+  useEffect(() => onAlertClick(({ clientId, letterId }) => {
+    if (canLeave({ clientId, tab: "letters", issue: null, panel: null })) openLetter(clientId, letterId);
+  }), [openLetter]);
 
   return (
     <div style={{ minHeight: "100vh", background: B.offWhite, color: B.text, fontFamily: FONT.body }}>
-      <header style={{ background: B.text, padding: "0 var(--pl-gutter)" }}>
+      <header style={{ position: "relative", background: B.text, padding: "0 var(--pl-gutter)" }}>
         <div style={{ minHeight: 60, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <button type="button" onClick={() => go({ clientId: null })} aria-label="Phaseline home: pull list"
             style={{ background: "none", border: 0, padding: 0, minHeight: 44, cursor: "pointer" }}>
@@ -89,7 +101,7 @@ export default function Dashboard({ owner, onLogout }) {
               Paste
               <kbd aria-hidden="true" style={{ minWidth: 20, height: 20, padding: "0 5px", border: "1.5px solid rgba(255,255,255,0.5)", borderRadius: 3, fontFamily: FONT.body, fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", color: "rgba(255,255,255,0.8)" }}>N</kbd>
             </button>
-            <MailTray letters={unread} clients={clients} error={lettersError} onOpen={openLetter} />
+            <MailTray letters={unread} clients={clients} error={lettersError} onOpen={openLetter} alerts={alerts} />
             <button type="button" onClick={onLogout} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: 0, cursor: "pointer", minHeight: 44, padding: "0 8px", color: "rgba(255,255,255,0.75)", fontFamily: FONT.body, fontSize: 13 }}>
               {owner?.photo
                 ? <img src={owner.photo} alt="" style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover" }} />

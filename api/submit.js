@@ -9,6 +9,8 @@
 // response carries one signed upload URL per file. The browser uploads
 // them, then calls /api/submit-files, which checks them and starts the AI
 // drafting. Without files, drafting starts here.
+//
+// Every saved letter also pushes an alert to the owner's devices (_lib/push.js).
 
 import { FieldValue }                        from "firebase-admin/firestore";
 import { waitUntil }                         from "@vercel/functions";
@@ -16,6 +18,7 @@ import { getAdminDb, getAdminBucket }        from "./_lib/admin.js";
 import { findClientByToken, projectsForClient } from "./_lib/clientLink.js";
 import { rateLimited, clientIP }             from "./_lib/ratelimit.js";
 import { autoDraft }                         from "./_lib/draftPanels.js";
+import { notifyNewLetter }                   from "./_lib/push.js";
 import { cleanFileList, newAttachments, uploadTargets } from "./_lib/storage.js";
 
 const MAX_MESSAGE = 4000;
@@ -103,6 +106,13 @@ export default async function handler(req, res) {
       createdAt:   FieldValue.serverTimestamp(),
       updatedAt:   FieldValue.serverTimestamp(),
     });
+
+    // Push an alert to the owner's devices. In the background too, so a slow
+    // push service never holds up the client's confirmation.
+    waitUntil(notifyNewLetter(db, {
+      id: ref.id, clientId: client.id, clientName: client.name, projectName: project?.name,
+      message, fileCount: attachments.length,
+    }));
 
     // Draft panels after the client gets their confirmation. waitUntil keeps
     // the function alive on Vercel; the client never waits on the AI. With

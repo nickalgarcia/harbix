@@ -117,3 +117,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .pl-drawer { animation: none; }
 }
+
+/* ── New mail tray ───────────────────────────────────────────── */
+/* Hangs from its button. On a phone it hangs from the header instead, so
+   it stays on screen however the header wraps. */
+.pl-tray-wrap { position: relative; }
+.pl-tray { right: 0; }
+@media (max-width: 599px) {
+  .pl-tray-wrap { position: static; }
+  .pl-tray { right: 12px; }
+}
